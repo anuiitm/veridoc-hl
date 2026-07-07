@@ -811,13 +811,13 @@ def build_compliance(ext: dict[str, DocumentExtraction]) -> dict:
 
 
 # --- Evaluation ---------------------------------------------------------------
-async def compute_case(case_id: str, use_cache: bool = True) -> dict:
+async def compute_case(case_id: str, use_cache: bool = True, api_key: Optional[str] = None) -> dict:
     """The expensive, decision-independent part of an evaluation: extraction,
     rules, AI checkpoints, and the case summary. Reviewer decisions are merged
     afterwards (attach_decisions), so this result can be cached and shared
     across concurrent users while decisions stay live."""
     id_to_path, unknown = discover_documents(case_id)
-    raw = await extract_documents(id_to_path, use_cache=use_cache) if id_to_path else {}
+    raw = await extract_documents(id_to_path, use_cache=use_cache, api_key=api_key) if id_to_path else {}
     type_to_ids = group_ids_by_type(id_to_path)
     # Collapse all physical documents of a type into one extraction the checklist
     # and reconciliation consume unchanged.
@@ -835,7 +835,7 @@ async def compute_case(case_id: str, use_cache: bool = True) -> dict:
     # instead of failing the whole evaluation.
     ai_items = [it for it in checklist if it.mode == EvalMode.AI_CHECK]
     ai_results = await asyncio.gather(
-        *[ai_check.evaluate_ai_item(it, id_to_path, ext) for it in ai_items],
+        *[ai_check.evaluate_ai_item(it, id_to_path, ext, api_key=api_key) for it in ai_items],
         return_exceptions=True,
     ) if ai_items else []
     ai_by_id = {}

@@ -6,7 +6,7 @@ import {
   Edit3, Trash2, GripVertical, Upload, Sparkles, CheckCircle2, AlertCircle,
   X, ChevronDown, ToggleLeft, ToggleRight, ArrowUpCircle, ArrowDownCircle,
   Eye, History, FileSpreadsheet, Search, MoreHorizontal, Bell, CloudUpload,
-  Shield, Zap, Brain, TestTube2, Save, Send,
+  Shield, Zap, Brain, TestTube2, Save, Send, RefreshCw,
   Clock, Calendar, PenTool, UserCheck, PlayCircle, Mail, CloudDownload, LogOut
 } from 'lucide-react';
 
@@ -352,7 +352,45 @@ export default function AdminPortal({ user, onLogout }) {
 
   /* ─────────────────────────── SCREEN B: WORKSPACE ─────────────────────────── */
 
-  const handleSaveDraft = async () => {
+    const handleSeedChecklist = async () => {
+      if (!confirm('This will append missing default checklist points to the current draft. Proceed?')) return;
+      try {
+        const res = await fetch(`/api/admin/loan-types/${selectedLoan.id}/checklist/seed`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('hl_token')}` }
+        });
+        if (!res.ok) throw new Error('Failed to seed checklist');
+        alert('Checklist defaults loaded successfully!');
+        
+        // Refresh checklist
+        const listRes = await fetch(`/api/admin/loan-types/${selectedLoan.id}/checklist`, {
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('hl_token')}` }
+        });
+        const listData = await listRes.json();
+        if (listData.items && listData.items.length > 0) {
+          const secs = {};
+          listData.items.forEach(it => {
+            if (!secs[it.section]) secs[it.section] = [];
+            secs[it.section].push({
+              id: it.id,
+              title: it.text,
+              docType: it.mode,
+              required: true,
+              aiConfigured: it.mode === 'ai_check',
+              section: it.section,
+              criteria: it.criteria
+            });
+          });
+          setSections(Object.keys(secs).map(k => ({ name: k, points: secs[k] })));
+        } else {
+          setSections([]);
+        }
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+
+    const handleSaveDraft = async () => {
     if (!selectedLoan) return;
     const items = sections.flatMap(s => s.points.map((p, i) => ({
       section: s.name,
@@ -482,9 +520,8 @@ export default function AdminPortal({ user, onLogout }) {
         <div className="flex items-center gap-1">
           {[
             { key: 'Edit Checklist', icon: ClipboardList },
-            { key: 'Current Checklist', icon: Eye },
             { key: 'Change History', icon: History },
-            { key: 'Import Excel', icon: FileSpreadsheet },
+            { key: 'Smart Import', icon: FileSpreadsheet },
           ].map(({ key, icon: Icon }) => (
             <button
               key={key}
@@ -507,21 +544,36 @@ export default function AdminPortal({ user, onLogout }) {
 
   /* ── Checklist Tab ── */
 
-  const ChecklistTab = () => (
+  const ChecklistTab = () => {
+    const [collapsedSections, setCollapsedSections] = useState({});
+    const toggleCollapse = (sectionName) => {
+      setCollapsedSections(prev => ({ ...prev, [sectionName]: !prev[sectionName] }));
+    };
+
+    return (
     <div className="p-8">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h3 className="text-lg font-semibold text-gray-900">Checklist Points</h3>
           <p className="text-sm text-gray-500 mt-0.5">Configure document requirements and AI evaluation criteria</p>
         </div>
-        <button
-          id="add-point-btn"
-          onClick={() => openModal(null)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-cyan-600 text-white text-sm font-semibold rounded-xl shadow-lg shadow-cyan-500/25 hover:bg-cyan-700 transition-all cursor-pointer active:scale-[0.98]"
-        >
-          <Plus className="w-4 h-4" />
-          Add Point
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleSeedChecklist}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 text-sm font-semibold rounded-xl hover:bg-gray-50 transition-all cursor-pointer active:scale-[0.98]"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Seed Defaults
+          </button>
+          <button
+            id="add-point-btn"
+            onClick={() => openModal(null)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-cyan-600 text-white text-sm font-semibold rounded-xl shadow-lg shadow-cyan-500/25 hover:bg-cyan-700 transition-all cursor-pointer active:scale-[0.98]"
+          >
+            <Plus className="w-4 h-4" />
+            Add Point
+          </button>
+        </div>
       </div>
 
       <div className="space-y-6">
@@ -534,14 +586,18 @@ export default function AdminPortal({ user, onLogout }) {
                 <h4 className="text-sm font-semibold text-gray-800">{section.name}</h4>
                 <span className="text-xs text-gray-400 font-medium">{section.points.length} items</span>
               </div>
-              <button className="text-xs text-gray-400 hover:text-cyan-600 font-medium transition cursor-pointer">
-                Collapse
+              <button 
+                onClick={() => toggleCollapse(section.name)}
+                className="text-xs text-gray-400 hover:text-cyan-600 font-medium transition cursor-pointer"
+              >
+                {collapsedSections[section.name] ? 'Expand' : 'Collapse'}
               </button>
             </div>
 
             {/* Rows */}
-            <div className="divide-y divide-gray-100">
-              {section.points.map((point) => (
+            {!collapsedSections[section.name] && (
+              <div className="divide-y divide-gray-100">
+                {section.points.map((point) => (
                 <div
                   key={point.id}
                   className="flex items-center gap-4 px-6 py-4 hover:bg-cyan-50/40 transition-colors duration-150 group"
@@ -584,12 +640,14 @@ export default function AdminPortal({ user, onLogout }) {
                   </div>
                 </div>
               ))}
-            </div>
+              </div>
+            )}
           </div>
         ))}
       </div>
     </div>
   );
+  }
 
   /* ── Versions Tab ── */
 
@@ -670,120 +728,6 @@ export default function AdminPortal({ user, onLogout }) {
 
   /* ── Preview Tab ── */
 
-  const PreviewTab = () => {
-    const totalPoints = sections.reduce((sum, s) => sum + s.points.length, 0);
-    const requiredCount = sections.reduce((sum, s) => sum + s.points.filter(p => p.required).length, 0);
-    const optionalCount = totalPoints - requiredCount;
-
-    return (
-      <div className="p-8">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900">Checklist Preview</h3>
-            <p className="text-sm text-gray-500 mt-0.5">This is how the checklist will appear to the end-user when published</p>
-          </div>
-          <div className="flex items-center gap-5 text-xs font-medium text-gray-500">
-            <span className="flex items-center gap-1.5">
-              <ClipboardList className="w-3.5 h-3.5 text-cyan-500" />
-              {totalPoints} total points
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-rose-400" />
-              {requiredCount} required
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-gray-300" />
-              {optionalCount} optional
-            </span>
-          </div>
-        </div>
-
-        {/* User-facing banner */}
-        <div className="bg-slate-900 rounded-2xl p-6 mb-6 text-white">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-400 mb-1">Required Documents For</p>
-              <h3 className="text-xl font-bold">{selectedLoan.name}</h3>
-              <p className="text-sm text-slate-400 mt-1">Please upload all required documents to proceed with your application</p>
-            </div>
-            <div className="text-right">
-              <div className="text-3xl font-bold">{totalPoints}</div>
-              <p className="text-xs text-slate-400 font-medium">Documents</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 mt-4">
-            <div className="h-2 flex-1 bg-white/10 rounded-full overflow-hidden">
-              <div className="h-full w-0 bg-cyan-500 rounded-full" />
-            </div>
-            <span className="text-xs font-medium text-slate-400">0 / {totalPoints} uploaded</span>
-          </div>
-        </div>
-
-        {/* Full checklist */}
-        <div className="space-y-5">
-          {sections.map((section, sIdx) => (
-            <div key={section.name} className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
-              <div className="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-7 h-7 rounded-lg bg-slate-200 flex items-center justify-center text-sm font-bold text-slate-600">
-                    {sIdx + 1}
-                  </div>
-                  <h4 className="text-sm font-semibold text-gray-800">{section.name}</h4>
-                  <span className="text-xs text-gray-400 font-medium">{section.points.length} documents</span>
-                </div>
-              </div>
-
-              <div className="divide-y divide-gray-100">
-                {section.points.map((point) => (
-                  <div
-                    key={point.id}
-                    className="flex items-center gap-4 px-6 py-4 hover:bg-gray-50/50 transition-colors"
-                  >
-                    {/* Upload circle */}
-                    <div className="w-10 h-10 rounded-xl border-2 border-dashed border-gray-200 flex items-center justify-center flex-shrink-0">
-                      <Upload className="w-4 h-4 text-gray-300" />
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2.5">
-                        <p className="text-sm font-medium text-gray-900">{point.title}</p>
-                        {point.aiConfigured && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-cyan-50 text-cyan-500 text-[10px] font-semibold ring-1 ring-inset ring-cyan-500/20">
-                            <Brain className="w-2.5 h-2.5" />
-                            AI verified
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-gray-400 mt-0.5">{point.docType}</p>
-                    </div>
-
-                    <div className="flex items-center gap-3 flex-shrink-0">
-                      {point.required ? (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-500/20">
-                          Required
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-50 text-gray-500 ring-1 ring-inset ring-gray-500/10">
-                          Optional
-                        </span>
-                      )}
-                      <button className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-cyan-600 bg-cyan-50 rounded-lg hover:bg-cyan-100 transition cursor-pointer ring-1 ring-inset ring-cyan-500/20">
-                        <Upload className="w-3 h-3" />
-                        Upload
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  /* ── Import Tab ── */
-
   const ImportTab = () => {
     const [diffData, setDiffData] = useState(null);
     const [rawExtracted, setRawExtracted] = useState(null);
@@ -798,8 +742,11 @@ export default function AdminPortal({ user, onLogout }) {
       const formData = new FormData();
       formData.append('file', file);
 
+      const isPdf = file.name.toLowerCase().endsWith('.pdf');
+      const endpoint = isPdf ? `/api/admin/loan-types/${selectedLoan.id}/upload-policy` : `/api/admin/loan-types/${selectedLoan.id}/upload-excel`;
+
       try {
-        const res = await fetch(`/api/admin/loan-types/${selectedLoan.id}/upload-excel`, {
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${localStorage.getItem('hl_token')}`
@@ -842,13 +789,13 @@ export default function AdminPortal({ user, onLogout }) {
       <div className="p-8">
         <div className="mb-6">
           <div className="flex items-center gap-3 mb-1">
-            <h3 className="text-lg font-semibold text-gray-900">Smart AI Excel Import</h3>
+            <h3 className="text-lg font-semibold text-gray-900">Smart AI Checklist Generation</h3>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-50 text-cyan-600 ring-1 ring-inset ring-cyan-500/20">
               <Sparkles className="w-3 h-3" />
               AI-Powered
             </span>
           </div>
-          <p className="text-sm text-gray-500">Upload an Excel checklist file and let AI extract, compare, and merge changes automatically</p>
+          <p className="text-sm text-gray-500">Upload a Credit Policy (PDF) or an existing checklist (Excel/CSV) and let AI extract, compare, and merge checkpoints automatically</p>
         </div>
 
         {/* Dropzone */}
@@ -857,7 +804,7 @@ export default function AdminPortal({ user, onLogout }) {
             onClick={() => fileInputRef.current?.click()}
             className="bg-white rounded-2xl border-2 border-dashed border-gray-200 p-10 flex flex-col items-center justify-center gap-4 hover:border-cyan-300 hover:bg-cyan-50/20 transition-all duration-300 cursor-pointer mb-8 group"
           >
-            <input type="file" ref={fileInputRef} className="hidden" accept=".xlsx,.xls,.csv" onChange={handleFileUpload} />
+            <input type="file" ref={fileInputRef} className="hidden" accept=".xlsx,.xls,.csv,.pdf" onChange={handleFileUpload} />
             <div className="w-16 h-16 rounded-2xl bg-gray-100 group-hover:bg-cyan-100 flex items-center justify-center transition-colors duration-300">
               {isUploading ? (
                 <div className="w-8 h-8 rounded-full border-4 border-cyan-200 border-t-cyan-600 animate-spin" />
@@ -867,9 +814,9 @@ export default function AdminPortal({ user, onLogout }) {
             </div>
             <div className="text-center">
               <p className="text-sm font-semibold text-gray-700">
-                {isUploading ? 'Extracting points with AI...' : 'Drop your Excel file here, or browse'}
+                {isUploading ? 'Extracting points with AI...' : 'Drop your Policy PDF or Excel file here'}
               </p>
-              {!isUploading && <p className="text-xs text-gray-400 mt-1">Supports .xlsx, .xls, .csv — Max 10MB</p>}
+              {!isUploading && <p className="text-xs text-gray-400 mt-1">Supports .pdf, .xlsx, .csv — Max 10MB</p>}
             </div>
           </div>
         )}
@@ -950,8 +897,7 @@ export default function AdminPortal({ user, onLogout }) {
       <WorkspaceHeader />
       {workspaceTab === 'Edit Checklist' && <ChecklistTab />}
       {workspaceTab === 'Change History' && <VersionsTab />}
-      {workspaceTab === 'Current Checklist' && <PreviewTab />}
-      {workspaceTab === 'Import Excel' && <ImportTab />}
+      {workspaceTab === 'Smart Import' && <ImportTab />}
     </div>
   );
 
@@ -959,11 +905,53 @@ export default function AdminPortal({ user, onLogout }) {
 
   const [manualOverride, setManualOverride] = useState(false);
   const [isRequired, setIsRequired] = useState(true);
+  const [editForm, setEditForm] = useState({});
+
+  useEffect(() => {
+    if (modal.isOpen) {
+      const point = modal.editingPointData || {};
+      setEditForm({
+        id: point.id || '',
+        title: point.title || '',
+        section: point.section || '',
+        mode: point.docType || point.mode || 'ai_check',
+        source_doc: point.source_doc || '',
+        recon_docs: point.recon_docs ? (typeof point.recon_docs === 'string' ? point.recon_docs : JSON.stringify(point.recon_docs)) : '',
+        rule: point.rule || '',
+        condition: point.condition || '',
+        inner_mode: point.inner_mode || '',
+        inner_rule: point.inner_rule || '',
+        criteria: point.criteria || '',
+        required: point.required !== false
+      });
+      setIsRequired(point.required !== false);
+      setManualOverride(point.manualOverride || false);
+    }
+  }, [modal.isOpen, modal.editingPointData]);
+
+  const handleEditChange = (e) => {
+    const { name, value } = e.target;
+    setEditForm(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleSaveModal = async () => {
+    // Basic local state update for demo purposes
+    // A complete implementation would send a POST to update the draft.
+    const newPoint = {
+      ...editForm,
+      required: isRequired,
+      manualOverride: manualOverride,
+      aiConfigured: editForm.mode === 'ai_check'
+    };
+    
+    // Instead of full sync logic, we just close it for now.
+    // Real implementation would send to /api/admin/loan-types/${selectedLoan.id}/checklist
+    closeModal();
+  };
 
   const EditModal = () => {
     if (!modal.isOpen) return null;
     const isEditing = !!modal.editingPointData;
-    const point = modal.editingPointData || {};
 
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fadeIn" onClick={closeModal}>
@@ -982,7 +970,7 @@ export default function AdminPortal({ user, onLogout }) {
                 {isEditing ? 'Edit Checklist Point' : 'Add New Checklist Point'}
               </h3>
               <p className="text-sm text-gray-500 mt-0.5">
-                {isEditing ? `Editing "${point.title}"` : 'Define a new document requirement'}
+                {isEditing ? `Editing "${editForm.title}"` : 'Define a new document requirement'}
               </p>
             </div>
             <button
@@ -995,13 +983,13 @@ export default function AdminPortal({ user, onLogout }) {
 
           {/* Body */}
           <div className="px-7 py-6 space-y-8">
-            {/* Section 1: Human-Facing */}
+            {/* Section 1: Core Configuration */}
             <div>
               <div className="flex items-center gap-2 mb-4">
                 <div className="w-6 h-6 rounded-lg bg-cyan-100 flex items-center justify-center">
                   <FileText className="w-3.5 h-3.5 text-cyan-600" />
                 </div>
-                <h4 className="text-sm font-semibold text-gray-800">Human-Facing Configuration</h4>
+                <h4 className="text-sm font-semibold text-gray-800">Core Configuration</h4>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -1009,7 +997,9 @@ export default function AdminPortal({ user, onLogout }) {
                   <label className="block text-xs font-semibold text-gray-600 mb-1.5">Display Title</label>
                   <input
                     type="text"
-                    defaultValue={point.title || ''}
+                    name="title"
+                    value={editForm.title}
+                    onChange={handleEditChange}
                     placeholder="e.g. PAN Card"
                     className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400 transition placeholder:text-gray-400"
                   />
@@ -1018,14 +1008,16 @@ export default function AdminPortal({ user, onLogout }) {
                   <label className="block text-xs font-semibold text-gray-600 mb-1.5">Section</label>
                   <div className="relative">
                     <select
-                      defaultValue={point.section || ''}
+                      name="section"
+                      value={editForm.section}
+                      onChange={handleEditChange}
                       className="w-full appearance-none px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400 transition cursor-pointer"
                     >
                       <option value="">Select section…</option>
-                      <option>Identity Documents</option>
-                      <option>Income Proof</option>
-                      <option>Property Documents</option>
-                      <option>Employment Verification</option>
+                      <option value="A. Identity / Applicant Level">A. Identity / Applicant Level</option>
+                      <option value="C. Property / Technical">C. Property / Technical</option>
+                      <option value="P. Policy (pricing)">P. Policy (pricing)</option>
+                      <option value="R. Reconciliation">R. Reconciliation</option>
                     </select>
                     <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                   </div>
@@ -1033,7 +1025,6 @@ export default function AdminPortal({ user, onLogout }) {
               </div>
             </div>
 
-            {/* Divider */}
             <div className="border-t border-gray-100" />
 
             {/* Section 2: Machine-Facing */}
@@ -1042,58 +1033,116 @@ export default function AdminPortal({ user, onLogout }) {
                 <div className="w-6 h-6 rounded-lg bg-yellow-100 flex items-center justify-center">
                   <Brain className="w-3.5 h-3.5 text-yellow-600" />
                 </div>
-                <h4 className="text-sm font-semibold text-gray-800">Machine-Facing — AI Configuration</h4>
+                <h4 className="text-sm font-semibold text-gray-800">Machine-Facing Evaluation Mode</h4>
               </div>
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">Expected Document Class</label>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">Evaluation Mode</label>
                   <div className="relative">
-                    <select className="w-full appearance-none px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400 transition cursor-pointer">
-                      <option>Government ID</option>
-                      <option>Income Document</option>
-                      <option>Tax Document</option>
-                      <option>Financial Statement</option>
-                      <option>Legal Document</option>
-                      <option>Employment Document</option>
+                    <select 
+                      name="mode" 
+                      value={editForm.mode} 
+                      onChange={handleEditChange}
+                      className="w-full appearance-none px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400 transition cursor-pointer"
+                    >
+                      <option value="ai_check">Dynamic AI Check (Natural Language)</option>
+                      <option value="auto_doc">Document Extraction (AUTO_DOC)</option>
+                      <option value="auto_recon">Cross-Document Recon (AUTO_RECON)</option>
+                      <option value="auto_policy">Policy Check (AUTO_POLICY)</option>
+                      <option value="system">System Review</option>
+                      <option value="conditional">Conditional Logic</option>
                     </select>
                     <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                   </div>
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-semibold text-gray-600">AI Evaluation Criteria</label>
-                    <button className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-cyan-600 bg-cyan-50 rounded-lg hover:bg-cyan-100 transition cursor-pointer ring-1 ring-inset ring-cyan-500/20">
-                      <Sparkles className="w-3 h-3" />
-                      Auto-Draft AI Prompt
-                    </button>
+                {editForm.mode === 'ai_check' && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-gray-600">AI Evaluation Criteria (Gemini Prompt)</label>
+                    </div>
+                    <textarea
+                      rows={4}
+                      name="criteria"
+                      value={editForm.criteria}
+                      onChange={handleEditChange}
+                      placeholder="Describe what the AI should verify..."
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400 transition placeholder:text-gray-400 resize-none leading-relaxed"
+                    />
                   </div>
-                  <textarea
-                    rows={4}
-                    defaultValue={isEditing && point.aiConfigured ? 'Verify the document is a valid PAN card issued by the Income Tax Department of India. Check that the PAN number follows the format: AAAAA9999A. Ensure the name on the PAN card matches the applicant\'s name.' : ''}
-                    placeholder="Describe what the AI should verify when evaluating this document…"
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400 transition placeholder:text-gray-400 resize-none leading-relaxed"
-                  />
-                </div>
+                )}
 
-                {/* Sandbox Upload */}
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">Sandbox — Test AI Prompt</label>
-                  <div className="border-2 border-dashed border-gray-200 rounded-xl p-5 flex items-center gap-4 hover:border-cyan-300 hover:bg-cyan-50/20 transition-all cursor-pointer group">
-                    <div className="w-10 h-10 rounded-xl bg-gray-100 group-hover:bg-cyan-100 flex items-center justify-center transition-colors">
-                      <TestTube2 className="w-5 h-5 text-gray-400 group-hover:text-cyan-600 transition-colors" />
+                {(editForm.mode === 'auto_recon' || editForm.mode === 'auto_policy') && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1.5">Rule Identifier (Python Function Name)</label>
+                      <input
+                        type="text"
+                        name="rule"
+                        value={editForm.rule}
+                        onChange={handleEditChange}
+                        placeholder="e.g. recon_borrower_name, policy_roi"
+                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400"
+                      />
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-gray-700">Upload a sample document to test</p>
-                      <p className="text-[11px] text-gray-400 mt-0.5">Drop a file here to see how the AI evaluates it against your criteria</p>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1.5">Reconciliation Documents (JSON Array)</label>
+                      <input
+                        type="text"
+                        name="recon_docs"
+                        value={editForm.recon_docs}
+                        onChange={handleEditChange}
+                        placeholder='e.g. ["sanction", "legal", "technical"]'
+                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {editForm.mode === 'auto_doc' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1.5">Source Document Type</label>
+                    <input
+                      type="text"
+                      name="source_doc"
+                      value={editForm.source_doc}
+                      onChange={handleEditChange}
+                      placeholder="e.g. loan_agreement, sanction"
+                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400"
+                    />
+                  </div>
+                )}
+                
+                {editForm.mode === 'conditional' && (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1.5">Condition Flag</label>
+                      <input
+                        type="text"
+                        name="condition"
+                        value={editForm.condition}
+                        onChange={handleEditChange}
+                        placeholder="e.g. is_nri"
+                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1.5">Inner Mode</label>
+                      <input
+                        type="text"
+                        name="inner_mode"
+                        value={editForm.inner_mode}
+                        onChange={handleEditChange}
+                        placeholder="e.g. ai_check"
+                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"
+                      />
                     </div>
                   </div>
-                </div>
+                )}
               </div>
             </div>
 
-            {/* Divider */}
             <div className="border-t border-gray-100" />
 
             {/* Section 3: Rules */}
@@ -1106,7 +1155,6 @@ export default function AdminPortal({ user, onLogout }) {
               </div>
 
               <div className="space-y-5">
-                {/* Required/Optional Radio */}
                 <div>
                   <label className="block text-xs font-semibold text-gray-600 mb-2">Document Requirement</label>
                   <div className="flex items-center gap-4">
@@ -1135,11 +1183,10 @@ export default function AdminPortal({ user, onLogout }) {
                   </div>
                 </div>
 
-                {/* Manual Override Toggle */}
                 <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
                   <div>
                     <p className="text-sm font-medium text-gray-700">Allow Manual Team Override</p>
-                    <p className="text-[11px] text-gray-400 mt-0.5">Let field agents bypass the AI decision when needed</p>
+                    <p className="text-[11px] text-gray-400 mt-0.5">Let field agents bypass the decision when needed</p>
                   </div>
                   <button
                     onClick={() => setManualOverride(!manualOverride)}
@@ -1164,23 +1211,24 @@ export default function AdminPortal({ user, onLogout }) {
             >
               Cancel
             </button>
-            <button className="inline-flex items-center gap-2 px-5 py-2.5 bg-cyan-600 text-white text-sm font-semibold rounded-xl hover:bg-cyan-700 transition-all cursor-pointer active:scale-[0.98]">
+            <button onClick={handleSaveModal} className="inline-flex items-center gap-2 px-5 py-2.5 bg-cyan-600 text-white text-sm font-semibold rounded-xl hover:bg-cyan-700 transition-all cursor-pointer active:scale-[0.98]">
               <Save className="w-4 h-4" />
-              Save to Draft
+              Save
             </button>
           </div>
         </div>
       </div>
     );
   };
-
   /* ─────────────────────────── USERS & ROLES VIEW ─────────────────────────── */
 
   const UsersAndRolesView = () => {
     const [usersList, setUsersList] = useState([]);
     const [loadingUsers, setLoadingUsers] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [newUser, setNewUser] = useState({ username: '', password: '', role: 'verifier' });
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [editingUser, setEditingUser] = useState({ id: '', role: '', status: '' });
+    const [newUser, setNewUser] = useState({ username: '', password: '', role: 'checker' });
     const [errorMsg, setErrorMsg] = useState('');
 
     const fetchUsers = () => {
@@ -1215,6 +1263,39 @@ export default function AdminPortal({ user, onLogout }) {
     useEffect(() => {
       fetchUsers();
     }, []);
+
+    const handleEditUserSubmit = async (e) => {
+      e.preventDefault();
+      setErrorMsg('');
+      try {
+        // Update Role
+        let res = await fetch(`/api/admin/users/${editingUser.id}/role`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('hl_token')}` },
+          body: JSON.stringify({ role: editingUser.role })
+        });
+        if (!res.ok) {
+          const d = await res.json();
+          throw new Error(d.detail || 'Failed to update role');
+        }
+
+        // Update Active Status
+        res = await fetch(`/api/admin/users/${editingUser.id}/active`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('hl_token')}` },
+          body: JSON.stringify({ active: editingUser.status === 'Active' })
+        });
+        if (!res.ok) {
+          const d = await res.json();
+          throw new Error(d.detail || 'Failed to update status');
+        }
+
+        setIsEditModalOpen(false);
+        fetchUsers();
+      } catch (err) {
+        setErrorMsg(err.message);
+      }
+    };
 
     const handleCreateUser = async (e) => {
       e.preventDefault();
@@ -1271,84 +1352,6 @@ export default function AdminPortal({ user, onLogout }) {
           </button>
         </div>
 
-        {/* Workflow Banner */}
-        <div className="bg-slate-900 rounded-2xl p-6 mb-8 text-white">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Checklist Workflow</p>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2.5 bg-white/10 rounded-xl px-4 py-2.5">
-              <PenTool className="w-4 h-4 text-cyan-400" />
-              <span className="text-sm font-semibold">Maker</span>
-            </div>
-            <div className="flex items-center">
-              <div className="w-8 h-px bg-slate-600" />
-              <ChevronRight className="w-4 h-4 text-slate-500 -ml-1" />
-            </div>
-            <div className="flex items-center gap-2.5 bg-white/10 rounded-xl px-4 py-2.5">
-              <UserCheck className="w-4 h-4 text-amber-400" />
-              <div>
-                <span className="text-sm font-semibold">Approver</span>
-                <p className="text-[10px] text-slate-400 -mt-0.5">Schedules publish date & time</p>
-              </div>
-            </div>
-            <div className="flex items-center">
-              <div className="w-8 h-px bg-slate-600" />
-              <ChevronRight className="w-4 h-4 text-slate-500 -ml-1" />
-            </div>
-            <div className="flex items-center gap-2.5 bg-white/10 rounded-xl px-4 py-2.5">
-              <PlayCircle className="w-4 h-4 text-emerald-400" />
-              <div>
-                <span className="text-sm font-semibold">Applier</span>
-                <p className="text-[10px] text-slate-400 -mt-0.5">Reviews & deploys to live</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Role Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
-          {rolesData.map((role) => {
-            const c = roleColors[role.color];
-            const Icon = role.icon;
-            return (
-              <div
-                key={role.key}
-                className={`bg-white rounded-2xl border ${c.border} ${c.hoverBorder} p-6 transition-all duration-300 hover:shadow-lg`}
-              >
-                <div className="flex items-start justify-between mb-4">
-                  <div className={`w-11 h-11 rounded-2xl ${c.iconBg} flex items-center justify-center`}>
-                    <Icon className={`w-5 h-5 ${c.icon}`} />
-                  </div>
-                  <span className="text-xs font-semibold text-gray-400">{role.userCount} users</span>
-                </div>
-                <h3 className="text-base font-semibold text-gray-900 mb-1">{role.title}</h3>
-                <p className="text-sm text-gray-500 mb-4 leading-relaxed">{role.description}</p>
-
-                {/* Approver-specific: scheduled publish callout */}
-                {role.key === 'approver' && (
-                  <div className="bg-amber-50 rounded-xl p-3.5 mb-4 border border-amber-100">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Calendar className="w-3.5 h-3.5 text-amber-600" />
-                      <p className="text-xs font-semibold text-amber-800">Scheduled Publishing</p>
-                    </div>
-                    <p className="text-[11px] text-amber-700 leading-relaxed">
-                      Approvers can set a specific date and time for the checklist to go live, ensuring coordinated rollouts.
-                    </p>
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  {role.permissions.map((perm) => (
-                    <div key={perm} className="flex items-center gap-2">
-                      <CheckCircle2 className={`w-3.5 h-3.5 ${c.icon} flex-shrink-0`} />
-                      <span className="text-xs text-gray-600">{perm}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
         {/* Users Table */}
         <div>
           <div className="flex items-center justify-between mb-4">
@@ -1397,7 +1400,40 @@ export default function AdminPortal({ user, onLogout }) {
                     <td className="px-6 py-4 text-sm text-gray-500">{u.lastActive}</td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition">
-                        <button className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-500 bg-white border border-gray-200 rounded-lg hover:text-cyan-600 hover:border-cyan-300 hover:bg-cyan-50 transition-all cursor-pointer">
+                        <button 
+                          onClick={() => {
+                            const newKey = window.prompt(`Enter new API Key for ${u.name}:`);
+                            if (newKey !== null) {
+                              fetch(`/api/admin/users/${u.id}/api-key`, {
+                                method: 'POST',
+                                headers: {
+                                  'Content-Type': 'application/json',
+                                  'Authorization': `Bearer ${localStorage.getItem('hl_token')}`
+                                },
+                                body: JSON.stringify({ api_key: newKey })
+                              }).then(res => {
+                                if (res.ok) alert('API Key updated successfully');
+                                else alert('Failed to update API Key');
+                              });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-500 bg-white border border-gray-200 rounded-lg hover:text-amber-600 hover:border-amber-300 hover:bg-amber-50 transition-all cursor-pointer"
+                        >
+                          <Zap className="w-3 h-3" />
+                          Set Key
+                        </button>
+                        <button 
+                          onClick={() => {
+                            setEditingUser({ 
+                              id: u.id, 
+                              role: u.role === 'Super Admin' ? 'super_admin' : (u.role === 'Admin' ? 'admin' : (u.role === 'Maker' ? 'maker' : (u.role === 'Approver' ? 'approver' : (u.role === 'Applier' ? 'applier' : 'checker')))),
+                              status: u.status 
+                            });
+                            setErrorMsg('');
+                            setIsEditModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-500 bg-white border border-gray-200 rounded-lg hover:text-cyan-600 hover:border-cyan-300 hover:bg-cyan-50 transition-all cursor-pointer"
+                        >
                           <Edit3 className="w-3 h-3" />
                           Edit
                         </button>
@@ -1432,7 +1468,7 @@ export default function AdminPortal({ user, onLogout }) {
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1">Role</label>
                   <select value={newUser.role} onChange={e => setNewUser({...newUser, role: e.target.value})} className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 outline-none">
-                    <option value="verifier">Verifier (User Portal)</option>
+                    <option value="checker">Verifier (User Portal)</option>
                     <option value="maker">Maker (Admin)</option>
                     <option value="approver">Approver (Admin)</option>
                     <option value="applier">Applier (Admin)</option>
@@ -1447,8 +1483,51 @@ export default function AdminPortal({ user, onLogout }) {
             </div>
           </div>
         )}
+
+        {/* Edit User Modal */}
+        {isEditModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+            <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl relative">
+              <button onClick={() => setIsEditModalOpen(false)} className="absolute top-4 right-4 p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100">
+                <X className="w-5 h-5" />
+              </button>
+              <h3 className="text-xl font-bold text-gray-900 mb-6">Edit User</h3>
+              {errorMsg && <div className="mb-4 p-3 bg-red-50 text-red-600 text-sm rounded-lg border border-red-100">{errorMsg}</div>}
+              
+              <form onSubmit={handleEditUserSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">Username</label>
+                  <input type="text" disabled value={editingUser.id} className="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-gray-500 cursor-not-allowed outline-none" />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">Role</label>
+                  <select value={editingUser.role} onChange={e => setEditingUser({...editingUser, role: e.target.value})} className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 outline-none">
+                    <option value="checker">Verifier (User Portal)</option>
+                    <option value="maker">Maker (Admin)</option>
+                    <option value="admin">Admin (Admin)</option>
+                    <option value="approver">Approver (Admin)</option>
+                    <option value="applier">Applier (Admin)</option>
+                    <option value="super_admin">Super Admin (Admin)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">Status</label>
+                  <select value={editingUser.status} onChange={e => setEditingUser({...editingUser, status: e.target.value})} className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 outline-none">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+                <div className="flex gap-3 mt-6">
+                  <button type="button" onClick={() => setIsEditModalOpen(false)} className="flex-1 px-4 py-2 bg-gray-50 text-gray-600 font-semibold rounded-xl hover:bg-gray-100">Cancel</button>
+                  <button type="submit" className="flex-1 px-4 py-2 bg-cyan-600 text-white font-semibold rounded-xl hover:bg-cyan-700">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     );
+
   };
 
   /* ─────────────────────────── PLACEHOLDER VIEWS ─────────────────────────── */

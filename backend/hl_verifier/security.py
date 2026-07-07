@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from cryptography.fernet import Fernet
 import hmac
 import json
 import os
@@ -82,28 +83,57 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 # --- Signing secret ------------------------------------------------------------
-def _load_secret() -> bytes:
-    env = os.environ.get("HL_AUTH_SECRET")
-    if env:
-        return env.encode("utf-8")
-    path = config.AUTH_SECRET_PATH
+def _get_secret() -> bytes:
+    # 1. Environment variable
+    hl_auth_secret = os.environ.get("HL_AUTH_SECRET")
+    if hl_auth_secret:
+        return hl_auth_secret.encode("utf-8")
+
+    # 2. Persisted secret on disk
+    path = config.DB_PATH.parent / ".auth_secret"
+    if path.exists():
+        return path.read_bytes()
+
+    # 3. Generate and persist new secret
+    sec = os.urandom(32)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(sec)
+    os.chmod(path, 0o600)
+    print("[security] Generated a new signing secret and wrote it to", path)
+    return sec
+
+
+_signing_secret: Optional[bytes] = None
+
+
+def get_secret() -> bytes:
+    global _signing_secret
+    if _signing_secret is None:
+        _signing_secret = _get_secret()
+    return _signing_secret
+
+def _get_encryption_key() -> bytes:
+    """Derive a Fernet key from the signing secret for encrypting API keys."""
+    sec = get_secret()
+    # Fernet requires a URL-safe base64-encoded 32-byte key.
+    # We hash our auth secret to 32 bytes and b64 encode it.
+    digest = hashlib.sha256(sec).digest()
+    return base64.urlsafe_b64encode(digest)
+
+def encrypt_api_key(key: str) -> str:
+    """Encrypt a plaintext API key."""
+    if not key: return ""
+    f = Fernet(_get_encryption_key())
+    return f.encrypt(key.encode("utf-8")).decode("utf-8")
+
+def decrypt_api_key(enc: str) -> str:
+    """Decrypt a ciphertext API key."""
+    if not enc: return ""
     try:
-        if path.exists():
-            return path.read_bytes()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        secret = secrets.token_bytes(32)
-        path.write_bytes(secret)
-        try:  # best-effort: not world-readable (no-op on Windows)
-            os.chmod(path, 0o600)
-        except Exception:
-            pass
-        return secret
+        f = Fernet(_get_encryption_key())
+        return f.decrypt(enc.encode("utf-8")).decode("utf-8")
     except Exception:
-        # Last resort: per-process secret (tokens die on restart, app still works)
-        return secrets.token_bytes(32)
-
-
-_SECRET = _load_secret()
+        return ""
 
 
 # --- Tokens ---------------------------------------------------------------------
@@ -121,7 +151,7 @@ def issue_token(username: str) -> str:
         "iat": int(time.time()),
         "exp": int(time.time()) + config.TOKEN_TTL_HOURS * 3600,
     }, separators=(",", ":")).encode("utf-8")
-    sig = hmac.new(_SECRET, payload, hashlib.sha256).digest()
+    sig = hmac.new(get_secret(), payload, hashlib.sha256).digest()
     return _b64e(payload) + "." + _b64e(sig)
 
 
@@ -130,7 +160,7 @@ def read_token(token: str) -> Optional[str]:
     try:
         p64, s64 = token.split(".", 1)
         payload = _b64d(p64)
-        want = hmac.new(_SECRET, payload, hashlib.sha256).digest()
+        want = hmac.new(get_secret(), payload, hashlib.sha256).digest()
         if not hmac.compare_digest(want, _b64d(s64)):
             return None
         obj = json.loads(payload)

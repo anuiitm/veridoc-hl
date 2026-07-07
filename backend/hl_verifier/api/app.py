@@ -137,6 +137,9 @@ class PermissionIn(BaseModel):
     can_edit_checklist: bool
 
 
+class RoleIn(BaseModel):
+    role: str
+
 class PasswordIn(BaseModel):
     new_password: str
 
@@ -297,6 +300,15 @@ def admin_set_permission(username: str, body: PermissionIn,
     return {"user": u}
 
 
+@app.post("/api/admin/users/{username}/role")
+def admin_set_role(username: str, body: RoleIn,
+                     admin: dict = Depends(require_super_admin)):
+    try:
+        u = users.set_role(username, body.role, actor=admin["username"])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"user": u}
+
 @app.post("/api/admin/users/{username}/active")
 def admin_set_active(username: str, body: ActiveIn,
                      admin: dict = Depends(require_super_admin)):
@@ -318,6 +330,19 @@ def admin_set_password(username: str, body: PasswordIn,
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True}
+
+
+class UserApiKeyIn(BaseModel):
+    api_key: str
+
+@app.post("/api/admin/users/{username}/api-key")
+def admin_set_api_key(username: str, body: UserApiKeyIn,
+                      admin: dict = Depends(security.require_admin)):
+    try:
+        u = users.set_api_key(username, body.api_key, actor=admin["username"])
+        return {"ok": True, "user": u}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.get("/api/admin/audit")
@@ -601,7 +626,7 @@ async def get_case(case_id: str, user: dict = Depends(require_user)):
     otherwise {"state": "processing"} while the single background computation
     runs (the console polls)."""
     _require_case(case_id)
-    payload = await jobs.get_case(case_id)
+    payload = await jobs.get_case(case_id, api_key=user.get("api_key"))
     if payload.get("state") == "ready":
         payload = _attach_case_review(payload, case_id)
     return payload
@@ -698,7 +723,7 @@ async def post_decision(case_id: str, body: DecisionIn,
     except ValueError:
         raise HTTPException(status_code=400, detail=f"unknown action '{body.action}'")
 
-    ev = await jobs.get_ready_case(case_id)
+    ev = await jobs.get_ready_case(case_id, api_key=user.get("api_key"))
     if ev is None:
         raise HTTPException(status_code=409,
                             detail="case is still being processed — try again "
@@ -761,7 +786,7 @@ async def accept_auto_verified(case_id: str, user: dict = Depends(require_user))
     _require_case(case_id)
     reviewer = user["username"]
 
-    ev = await jobs.get_ready_case(case_id)
+    ev = await jobs.get_ready_case(case_id, api_key=user.get("api_key"))
     if ev is None:
         raise HTTPException(status_code=409,
                             detail="case is still being processed — try again "
@@ -801,10 +826,13 @@ def get_audit(case_id: str, item_id: Optional[str] = None,
 @app.post("/api/cases/{case_id}/case-review")
 async def run_case_review(case_id: str, force: bool = False,
                           user: dict = Depends(require_user)):
-    """Run (or refresh) the whole-case common-sense review. Cached per document
-    set + checklist version; `force=true` re-runs regardless."""
     _require_case(case_id)
-    review = await case_review.run_review(case_id, force=force)
+    # 2) Wait for normal evaluation to finish so we have extractions/decisions
+    ev = await jobs.get_ready_case(case_id, api_key=user.get("api_key"))
+    if ev is None:
+        raise HTTPException(status_code=409, detail="Case is not fully processed yet.")
+
+    review = await case_review.run_review(case_id, force=force, api_key=user.get("api_key"))
     latest = store.latest_decision_per_item(case_id)
     for obs in review.get("observations", []):
         obs["decision"] = latest.get("AI:" + obs.get("id", ""))

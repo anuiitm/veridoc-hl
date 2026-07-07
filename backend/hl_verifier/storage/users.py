@@ -141,6 +141,7 @@ def create_first_admin(username: str, password: str) -> dict:
 
 def _row_to_user(r: sqlite3.Row) -> dict:
     return {
+        "id": r["id"],
         "username": r["username"],
         "role": r["role"],
         "can_edit_checklist": bool(r["can_edit_checklist"]) or r["role"] == "admin",
@@ -148,6 +149,7 @@ def _row_to_user(r: sqlite3.Row) -> dict:
         "created_at": r["created_at"],
         "created_by": r["created_by"],
         "password_changed_at": r["password_changed_at"],
+        "api_key": security.decrypt_api_key(r["api_key_enc"]) if "api_key_enc" in r.keys() and r["api_key_enc"] else None,
     }
 
 
@@ -222,6 +224,23 @@ def create_user(username: str, password: str, role: str, actor: str) -> dict:
     return get_user(username)
 
 
+def set_role(username: str, role: str, actor: str) -> dict:
+    if role not in ROLES:
+        raise ValueError(f"role must be one of {ROLES}")
+    with _WRITE_LOCK:
+        conn = _connect()
+        try:
+            cur = conn.execute(
+                "UPDATE users SET role = ? WHERE username = ?",
+                (role, username))
+            if cur.rowcount == 0:
+                raise ValueError(f"unknown user '{username}'")
+            _audit(conn, actor, "set_role", username, f"role={role}")
+            conn.commit()
+        finally:
+            conn.close()
+    return get_user(username)
+
 def set_checklist_permission(username: str, allowed: bool, actor: str) -> dict:
     """Admin grants or revokes the right to edit the checklist."""
     with _WRITE_LOCK:
@@ -250,6 +269,23 @@ def set_active(username: str, active: bool, actor: str) -> dict:
             if cur.rowcount == 0:
                 raise ValueError(f"unknown user '{username}'")
             _audit(conn, actor, "activate" if active else "deactivate", username)
+            conn.commit()
+        finally:
+            conn.close()
+    return get_user(username)
+
+
+def set_api_key(username: str, api_key: str, actor: str) -> dict:
+    """Set the user's Vertex/Gemini API key."""
+    enc = security.encrypt_api_key(api_key) if api_key else None
+    with _WRITE_LOCK:
+        conn = _connect()
+        try:
+            cur = conn.execute("UPDATE users SET api_key_enc = ? WHERE username = ?",
+                               (enc, username))
+            if cur.rowcount == 0:
+                raise ValueError(f"unknown user '{username}'")
+            _audit(conn, actor, "set_api_key", username)
             conn.commit()
         finally:
             conn.close()

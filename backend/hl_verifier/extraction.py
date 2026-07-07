@@ -303,13 +303,15 @@ def _parse_extraction(doc_key: str, obj: dict) -> dict[str, ExtractedField]:
 # Isolated google-genai calls. Concurrency is handled by callers via
 # asyncio.to_thread; these are synchronous.
 # ---------------------------------------------------------------------------
-def _gen(parts, json_mode: bool) -> str:
+def _gen(parts, json_mode: bool, api_key: Optional[str] = None) -> str:
     if json_mode:
         cfg = types.GenerateContentConfig(
             temperature=0.0, response_mime_type="application/json")
     else:
         cfg = types.GenerateContentConfig(temperature=0.0)
-    resp = _client.models.generate_content(
+    
+    client = genai.Client(api_key=api_key) if api_key else _client
+    resp = client.models.generate_content(
         model=config.GEMINI_MODEL, contents=parts, config=cfg)
     txt = getattr(resp, "text", None)
     if txt:
@@ -325,12 +327,12 @@ def _gen(parts, json_mode: bool) -> str:
     raise RuntimeError(f"no text in response (finish_reason={reason})")
 
 
-def _call_gemini_sync(pdf_bytes: bytes, prompt: str) -> str:
+def _call_gemini_sync(pdf_bytes: bytes, prompt: str, api_key: Optional[str] = None) -> str:
     part = types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf")
-    return _gen([part, prompt], json_mode=True)
+    return _gen([part, prompt], json_mode=True, api_key=api_key)
 
 
-def transcribe_sync(pdf_bytes: bytes) -> str:
+def transcribe_sync(pdf_bytes: bytes, api_key: Optional[str] = None) -> str:
     """Plain-text transcription of a (scanned) PDF, with simple page markers.
     Used to build the search index. Plain text is more robust than JSON for
     long OCR output."""
@@ -339,7 +341,7 @@ def transcribe_sync(pdf_bytes: bytes) -> str:
         "Transcribe this scanned document to plain text. Preserve reading order. "
         "Begin each page with a line '=== PAGE n ===' (n is the 1-based page "
         "number). Output only the transcription, no commentary.")
-    return _gen([part, prompt], json_mode=False)
+    return _gen([part, prompt], json_mode=False, api_key=api_key)
 
 
 def classify_pdf_sync(pdf_bytes: bytes) -> dict:
@@ -461,7 +463,8 @@ def _tag_source(de: DocumentExtraction, doc_id: str) -> DocumentExtraction:
 
 async def extract_document(doc_id: str, doc_type: str, pdf_path: Path,
                            sem: asyncio.Semaphore,
-                           use_cache: bool = True) -> DocumentExtraction:
+                           use_cache: bool = True,
+                           api_key: Optional[str] = None) -> DocumentExtraction:
     """Extract one physical document. `doc_type` selects the field spec/prompt;
     `doc_id` is recorded as the source of every field. Always returns a
     DocumentExtraction; failures are captured in .ok/.error rather than raised."""
@@ -494,7 +497,7 @@ async def extract_document(doc_id: str, doc_type: str, pdf_path: Path,
         for attempt in range(config.GEMINI_MAX_RETRIES + 1):
             try:
                 raw = await asyncio.wait_for(
-                    asyncio.to_thread(_call_gemini_sync, pdf_bytes, prompt),
+                    asyncio.to_thread(_call_gemini_sync, pdf_bytes, prompt, api_key),
                     timeout=config.GEMINI_TIMEOUT_S,
                 )
                 obj = _coerce_json(raw)
@@ -516,14 +519,15 @@ async def extract_document(doc_id: str, doc_type: str, pdf_path: Path,
 
 
 async def extract_documents(id_to_path: dict[str, Path],
-                            use_cache: bool = True) -> dict[str, DocumentExtraction]:
+                            use_cache: bool = True,
+                            api_key: Optional[str] = None) -> dict[str, DocumentExtraction]:
     """Concurrently extract a mapping of doc_id -> path. Returns one
     DocumentExtraction per physical document, keyed by doc_id (the type is
     derived from the id). Callers merge these per type via merge_extractions."""
     sem = asyncio.Semaphore(config.MAX_CONCURRENCY)
     items = list(id_to_path.items())
     results = await asyncio.gather(
-        *[extract_document(doc_id, doc_type_of(doc_id), p, sem, use_cache)
+        *[extract_document(doc_id, doc_type_of(doc_id), p, sem, use_cache, api_key)
           for doc_id, p in items]
     )
     return {doc_id: r for (doc_id, _), r in zip(items, results)}
@@ -571,9 +575,10 @@ def _transcript_cache_path(file_hash: str) -> Path:
     return config.CACHE_DIR / (file_hash + ".txt")
 
 
-async def transcribe_document(doc_key: str, pdf_path: Path,
+async def transcribe_document(doc_id: str, pdf_path: Path,
                               sem: asyncio.Semaphore,
-                              use_cache: bool = True) -> tuple[str, Optional[str]]:
+                              use_cache: bool = True,
+                              api_key: Optional[str] = None) -> tuple[str, Optional[str]]:
     """Transcribe one document to plain text for the search index. Returns
     (text, error); text is "" on failure."""
     try:
@@ -620,7 +625,7 @@ async def transcribe_document(doc_key: str, pdf_path: Path,
         for attempt in range(config.GEMINI_MAX_RETRIES + 1):
             try:
                 text = await asyncio.wait_for(
-                    asyncio.to_thread(transcribe_sync, pdf_bytes),
+                    asyncio.to_thread(transcribe_sync, pdf_bytes, api_key),
                     timeout=config.GEMINI_TIMEOUT_S,
                 )
                 try:

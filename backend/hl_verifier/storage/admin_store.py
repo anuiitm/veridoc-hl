@@ -50,20 +50,36 @@ def init_admin_db() -> None:
                 conn.execute("ALTER TABLE loan_types ADD COLUMN scheduled_time TEXT")
             except sqlite3.OperationalError:
                 pass # Columns already exist
+                
+            try:
+                conn.execute("ALTER TABLE admin_checklist_items ADD COLUMN source_doc TEXT")
+                conn.execute("ALTER TABLE admin_checklist_items ADD COLUMN recon_docs TEXT")
+                conn.execute("ALTER TABLE admin_checklist_items ADD COLUMN rule TEXT")
+                conn.execute("ALTER TABLE admin_checklist_items ADD COLUMN condition_flag TEXT")
+                conn.execute("ALTER TABLE admin_checklist_items ADD COLUMN inner_mode TEXT")
+                conn.execute("ALTER TABLE admin_checklist_items ADD COLUMN inner_rule TEXT")
+            except sqlite3.OperationalError:
+                pass # Columns already exist
             
             conn.execute(
                 """
-                CREATE TABLE IF NOT EXISTS admin_checklist_items (
-                    id TEXT PRIMARY KEY,
-                    loan_type_id TEXT NOT NULL,
-                    section TEXT NOT NULL,
-                    text TEXT NOT NULL,
-                    mode TEXT NOT NULL,
-                    criteria TEXT,
-                    active INTEGER DEFAULT 1,
-                    position INTEGER DEFAULT 0,
-                    FOREIGN KEY(loan_type_id) REFERENCES loan_types(id)
-                )
+                    CREATE TABLE IF NOT EXISTS admin_checklist_items (
+                        id TEXT PRIMARY KEY,
+                        loan_type_id TEXT NOT NULL,
+                        section TEXT NOT NULL,
+                        text TEXT NOT NULL,
+                        mode TEXT NOT NULL,
+                        source_doc TEXT,
+                        recon_docs TEXT,
+                        rule TEXT,
+                        condition_flag TEXT,
+                        inner_mode TEXT,
+                        inner_rule TEXT,
+                        criteria TEXT,
+                        active INTEGER DEFAULT 1,
+                        position INTEGER DEFAULT 0,
+                        FOREIGN KEY(loan_type_id) REFERENCES loan_types(id)
+                    )
                 """
             )
             
@@ -162,11 +178,18 @@ def save_admin_checklist(loan_type_id: str, items: List[Dict[str, Any]], user: s
                 conn.execute(
                     """
                     INSERT INTO admin_checklist_items 
-                    (id, loan_type_id, section, text, mode, criteria, active, position)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, loan_type_id, section, text, mode, source_doc, recon_docs, rule, condition_flag, inner_mode, inner_rule, criteria, active, position)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (item_id, loan_type_id, item.get('section', ''), 
-                     item.get('text', ''), item.get('mode', 'manual'), item.get('criteria', ''),
+                     item.get('text', ''), item.get('mode', 'manual'),
+                     item.get('source_doc'),
+                     item.get('recon_docs'),
+                     item.get('rule'),
+                     item.get('condition'),
+                     item.get('inner_mode'),
+                     item.get('inner_rule'),
+                     item.get('criteria', ''),
                      1 if item.get('active', True) else 0, idx)
                 )
                 
@@ -251,8 +274,14 @@ def publish_checklist(loan_type_id: str, published_by: str) -> None:
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', '+05:30'))
                     """,
                     (item_id, item.get('section', ''), item.get('text', ''),
-                     item.get('mode', 'ai_check'), None, '["loan_agreement", "sanction", "technical", "legal"]',
-                     None, None, None, None, item.get('criteria', ''), 0,
+                     item.get('mode', 'ai_check'), 
+                     item.get('source_doc'), 
+                     item.get('recon_docs') if item.get('recon_docs') is not None else '[]',
+                     item.get('rule'), 
+                     item.get('condition'), 
+                     item.get('inner_mode'), 
+                     item.get('inner_rule'), 
+                     item.get('criteria', ''), 0,
                      1 if item.get('active', True) else 0, idx, published_by)
                 )
             

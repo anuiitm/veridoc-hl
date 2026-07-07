@@ -79,9 +79,9 @@ def _trim() -> None:
         _snapshots.pop(oldest, None)
 
 
-async def _compute(case_id: str, fingerprint: str) -> None:
+async def _compute(case_id: str, fingerprint: str, api_key: Optional[str] = None) -> None:
     try:
-        payload = await compute_case(case_id, use_cache=True)
+        payload = await compute_case(case_id, use_cache=True, api_key=api_key)
         _snapshots[case_id] = {"fingerprint": fingerprint, "payload": payload,
                                "computed_at": _now()}
         _failures.pop(case_id, None)
@@ -94,15 +94,15 @@ async def _compute(case_id: str, fingerprint: str) -> None:
         _tasks.pop(case_id, None)
 
 
-def _ensure_task(case_id: str, fingerprint: str) -> None:
+def _ensure_task(case_id: str, fingerprint: str, api_key: Optional[str] = None) -> None:
     task = _tasks.get(case_id)
     if task is not None and not task.done():
         return  # one computation per case, however many users are waiting
     _tasks[case_id] = asyncio.get_running_loop().create_task(
-        _compute(case_id, fingerprint))
+        _compute(case_id, fingerprint, api_key))
 
 
-async def get_case(case_id: str) -> dict:
+async def get_case(case_id: str, api_key: Optional[str] = None) -> dict:
     """The console's main read. Returns either
     {"state": "ready", ...full evaluation with live decisions...} or
     {"state": "processing"|"error", "case_id", "documents_present", ...} —
@@ -124,7 +124,7 @@ async def get_case(case_id: str) -> dict:
         return {"state": "error", "case_id": case_id, "error": fail["error"],
                 "failed_at": fail["at"]}
 
-    _ensure_task(case_id, fp)
+    _ensure_task(case_id, fp, api_key)
     id_to_path, unknown = discover_documents(case_id)
     return {
         "state": "processing",
@@ -134,10 +134,10 @@ async def get_case(case_id: str) -> dict:
     }
 
 
-async def get_ready_case(case_id: str) -> Optional[dict]:
+async def get_ready_case(case_id: str, api_key: Optional[str] = None) -> Optional[dict]:
     """Ready payload or None (used by write paths that need the item list —
     they refuse politely while the case is still computing)."""
-    result = await get_case(case_id)
+    result = await get_case(case_id, api_key)
     return result if result.get("state") == "ready" else None
 
 

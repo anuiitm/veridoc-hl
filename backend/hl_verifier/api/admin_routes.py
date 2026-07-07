@@ -52,6 +52,12 @@ class AdminChecklistItem(BaseModel):
     section: str
     text: str
     mode: str
+    source_doc: Optional[str] = None
+    recon_docs: Optional[str] = None
+    rule: Optional[str] = None
+    condition: Optional[str] = None
+    inner_mode: Optional[str] = None
+    inner_rule: Optional[str] = None
     criteria: Optional[str] = None
     active: bool = True
 
@@ -262,3 +268,80 @@ def admin_review_case(case_id: str, body: AdminReviewIn, user: dict = Depends(re
 def get_audit_logs(category: Optional[str] = None, user: dict = Depends(require_admin)):
     logs = admin_store.get_audit_logs(category)
     return {"logs": logs}
+
+@admin_router.post("/loan-types/{loan_type_id}/checklist/seed")
+def seed_checklist(loan_type_id: str, user: dict = Depends(require_admin)):
+    from hl_verifier.checklist import CHECKLIST
+    try:
+        # Convert the hardcoded CHECKLIST to the dict format expected by admin_store
+        items = []
+        import json
+        for it in CHECKLIST:
+            items.append({
+                "id": it.id,
+                "section": it.section,
+                "text": it.text,
+                "mode": it.mode.value if hasattr(it.mode, 'value') else it.mode,
+                "criteria": it.criteria,
+                "source_doc": it.source_doc,
+                "recon_docs": json.dumps(list(it.recon_docs)) if it.recon_docs else None,
+                "rule": it.rule,
+                "condition": it.condition,
+                "inner_mode": it.inner_mode.value if hasattr(it.inner_mode, 'value') else it.inner_mode,
+                "inner_rule": it.inner_rule
+            })
+        admin_store.save_admin_checklist(loan_type_id, items, user["username"])
+        admin_store.log_audit("checklist", "system", "seed", {"note": f"Seeded builtin checklist for {loan_type_id}"}, user["username"])
+        return {"ok": True, "message": "Checklist seeded with builtin defaults."}
+    except Exception as e:
+        raise HTTPException(500, f"Error seeding checklist: {str(e)}")
+
+from hl_verifier.pipeline.checklist_gen import generate_checklist_from_policy
+
+@admin_router.post("/loan-types/{loan_type_id}/upload-policy")
+async def upload_policy(loan_type_id: str, file: UploadFile = File(...), user: dict = Depends(require_maker)):
+    if not file.filename.endswith('.pdf'):
+        raise HTTPException(status_code=400, detail="Only PDF policy documents are supported")
+    
+    contents = await file.read()
+    if not contents:
+        raise HTTPException(status_code=400, detail="Empty PDF file")
+        
+    try:
+        api_key = user.get("api_key")
+        points = await generate_checklist_from_policy(contents, api_key=api_key)
+        
+        # Compare with current points to create diff
+        current = admin_store.get_admin_checklist(loan_type_id)
+        
+        diff_data = []
+        for extracted_pt in points:
+            match = next((pt for pt in current if pt["text"].lower().strip() == extracted_pt["text"].lower().strip()), None)
+            if match:
+                diff_data.append({
+                    "point": extracted_pt["text"],
+                    "current": match["text"],
+                    "extracted": extracted_pt["text"],
+                    "status": "unchanged" if match.get("criteria") == extracted_pt.get("criteria", "") else "modified"
+                })
+            else:
+                diff_data.append({
+                    "point": extracted_pt["text"],
+                    "current": "-",
+                    "extracted": extracted_pt["text"],
+                    "status": "added"
+                })
+                
+        for current_pt in current:
+            match = next((pt for pt in points if pt["text"].lower().strip() == current_pt["text"].lower().strip()), None)
+            if not match:
+                diff_data.append({
+                    "point": current_pt["text"],
+                    "current": current_pt["text"],
+                    "extracted": "-",
+                    "status": "removed"
+                })
+
+        return {"ok": True, "diff": diff_data, "raw_extracted": points}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI Extraction failed: {e}")

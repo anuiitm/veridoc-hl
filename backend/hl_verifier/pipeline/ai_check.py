@@ -90,8 +90,7 @@ def _fields_block(doc_type: str, de: "extraction.DocumentExtraction") -> str:
     return "\n".join(lines) if lines else "  (no structured fields extracted)"
 
 
-async def _transcript_for(doc_id: str, path: Path,
-                          sem: asyncio.Semaphore) -> str:
+async def _transcript_for(doc_id: str, path: Path, sem: asyncio.Semaphore, api_key: Optional[str] = None) -> str:
     """Cached transcript if present (the search indexer writes it); otherwise
     transcribe now. Returns '' when unavailable — the check then leans on the
     structured fields alone."""
@@ -108,14 +107,14 @@ async def _transcript_for(doc_id: str, path: Path,
             return cached.read_text(encoding="utf-8")
         except Exception:
             pass
-    text, _err = await extraction.transcribe_document(doc_id, path, sem)
+    text, _err = await extraction.transcribe_document(doc_id, path, sem, api_key=api_key)
     return text or ""
 
 
 async def evaluate_ai_item(item: ChecklistItem,
                            id_to_path: dict[str, Path],
                            ext: dict[str, "extraction.DocumentExtraction"],
-                           ) -> dict:
+                           api_key: Optional[str] = None) -> dict:
     """Evaluate one ai_check checkpoint. Returns
     {status, finding, confidence, evidence} — same shape the other evaluator
     branches produce. Never raises."""
@@ -164,7 +163,7 @@ async def evaluate_ai_item(item: ChecklistItem,
     # physical document.
     sem = asyncio.Semaphore(config.MAX_CONCURRENCY)
     transcripts = await asyncio.gather(
-        *[_transcript_for(d, id_to_path[d], sem) for d in doc_ids])
+        *[_transcript_for(d, id_to_path[d], sem, api_key) for d in doc_ids])
     blocks: list[str] = []
     for t in wanted:
         de = ext.get(t)
@@ -194,7 +193,7 @@ async def evaluate_ai_item(item: ChecklistItem,
     for attempt in range(config.GEMINI_MAX_RETRIES + 1):
         try:
             raw = await asyncio.wait_for(
-                asyncio.to_thread(extraction._gen, [prompt], True),
+                asyncio.to_thread(extraction._gen, [prompt], True, api_key),
                 timeout=config.GEMINI_TIMEOUT_S,
             )
             obj = extraction._coerce_json(raw)

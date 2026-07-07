@@ -75,6 +75,9 @@ _PROMPT = (
     "- CRITICAL RULE: If a requested value or claim is not explicitly stated in the document, "
     "do NOT infer, calculate, deduce, or hallucinate values that are not physically present in the text. "
     "Do not hallucinate missing documents as an anomaly; only flag issues with the documents that ARE provided.\n"
+    "- CRITICAL RULE: Ensure all uploaded documents belong to the SAME loan. Extract the 'Loan Application Number' "
+    "(or equivalent unique identifier) from every document where it appears. If you find documents with conflicting "
+    "loan numbers in the case, flag this as a HIGH severity anomaly in the 'documents' category.\n"
     "- EVERY observation must cite evidence: document key, 1-based page (from "
     "'=== PAGE n ===' markers or a field's page), and a verbatim snippet "
     "(under 20 words). No citation, no observation.\n"
@@ -205,7 +208,7 @@ def _fields_block(doc_type: str, de) -> list[str]:
     return lines
 
 
-async def _build_context(case_id: str) -> tuple[str, dict]:
+async def _build_context(case_id: str, api_key: Optional[str] = None) -> tuple[str, dict]:
     """Assemble the dossier: summary fields, checklist findings, and per-doc
     transcripts. Returns (context_text, id_to_path). Import of evaluate is
     local to avoid a module cycle."""
@@ -219,7 +222,7 @@ async def _build_context(case_id: str) -> tuple[str, dict]:
 
     # 1. Structured fields, straight from the merged extractions the payload
     #    carries per item is lossy; re-extract cheaply from cache instead.
-    raw = await extraction.extract_documents(id_to_path, use_cache=True)
+    raw = await extraction.extract_documents(id_to_path, use_cache=True, api_key=api_key)
     by_type: dict[str, list] = {}
     for doc_id, de in raw.items():
         if de.ok:
@@ -250,7 +253,7 @@ async def _build_context(case_id: str) -> tuple[str, dict]:
     sem = asyncio.Semaphore(config.MAX_CONCURRENCY)
     doc_ids = sorted(id_to_path)
     transcripts = await asyncio.gather(
-        *[_transcript_for(d, id_to_path[d], sem) for d in doc_ids])
+        *[_transcript_for(d, id_to_path[d], sem, api_key=api_key) for d in doc_ids])
     for d, txt in zip(doc_ids, transcripts):
         if txt:
             blocks.append(f"DOCUMENT [{d}] transcript (may be truncated):\n"
@@ -302,7 +305,7 @@ def _sanitise(obj: dict, valid_docs: set[str]) -> dict:
     return {"narrative": narrative, "observations": out}
 
 
-async def run_review(case_id: str, force: bool = False) -> dict:
+async def run_review(case_id: str, force: bool = False, api_key: Optional[str] = None) -> dict:
     """Get (or compute) the whole-case review. Returns
     {generated_at, fingerprint, narrative, observations, error?}. Cached unless
     the documents or the checklist changed, or force=True. Never raises."""
@@ -323,7 +326,7 @@ async def run_review(case_id: str, force: bool = False) -> dict:
                 "observations": [],
                 "error": f"AI review unavailable ({extraction._GEMINI_INIT_ERROR})"}
 
-    context, id_to_path = await _build_context(case_id)
+    context, id_to_path = await _build_context(case_id, api_key)
     valid_docs = set(id_to_path) | {extraction.doc_type_of(d) for d in id_to_path}
     prompt = _PROMPT.format(context=context)
 
@@ -331,7 +334,7 @@ async def run_review(case_id: str, force: bool = False) -> dict:
     for attempt in range(config.GEMINI_MAX_RETRIES + 1):
         try:
             raw = await asyncio.wait_for(
-                asyncio.to_thread(extraction._gen, [prompt], True),
+                asyncio.to_thread(extraction._gen, [prompt], True, api_key),
                 timeout=config.GEMINI_TIMEOUT_S * 2,  # whole-case: bigger budget
             )
             obj = extraction._coerce_json(raw)

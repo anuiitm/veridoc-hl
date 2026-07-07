@@ -100,6 +100,21 @@ def init_checklist() -> None:
             conn.execute(
                 "INSERT OR IGNORE INTO checklist_meta (key, value) "
                 "VALUES ('version', '1')")
+            
+            # Ensure checklist_versions exists for change history
+            conn.execute(
+                '''
+                CREATE TABLE IF NOT EXISTS checklist_versions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    loan_type_id TEXT NOT NULL,
+                    version INTEGER NOT NULL,
+                    snapshot_json TEXT NOT NULL,
+                    published_by TEXT NOT NULL,
+                    published_at TEXT NOT NULL
+                )
+                '''
+            )
+            
             # Seed-and-SYNC: on an empty table this seeds everything; on an
             # existing installation it inserts only the built-in items a code
             # upgrade introduced (matched by item_id), so new built-in checks
@@ -129,6 +144,26 @@ def init_checklist() -> None:
                 added += 1
             if added and existing:
                 _bump_version(conn)   # existing installs must re-evaluate
+                
+            if added:
+                # Get the active checklist to snapshot
+                rows = conn.execute("SELECT * FROM checklist_items WHERE active = 1 ORDER BY position, item_id").fetchall()
+                snapshot_data = []
+                for r in rows:
+                    d = dict(r)
+                    d["recon_docs"] = json.loads(d.get("recon_docs") or "[]")
+                    d["builtin"] = bool(d["builtin"])
+                    d["active"] = bool(d["active"])
+                    snapshot_data.append(d)
+                
+                # Check if version 1 exists
+                v_count = conn.execute("SELECT COUNT(*) as n FROM checklist_versions WHERE loan_type_id = 'housing' AND version = 1").fetchone()["n"]
+                if v_count == 0:
+                    conn.execute(
+                        "INSERT INTO checklist_versions (loan_type_id, version, snapshot_json, published_by, published_at) VALUES (?, ?, ?, ?, ?)",
+                        ("housing", 1, json.dumps(snapshot_data), "System (Seed)", _now())
+                    )
+                    
             conn.commit()
         finally:
             conn.close()
