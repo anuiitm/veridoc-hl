@@ -3,9 +3,7 @@
 An assistant that reads a Home Loan file's documents with Gemini (multimodal,
 standing in for Document AI), reconciles values across them, and presents a
 maker-checker review surface where a human adjudicates every line. Runs on a
-Vertex AI Workbench instance. No extra Python packages required beyond what
-Workbench provides plus FastAPI/uvicorn; the front-end is one dependency-free
-HTML file.
+Vertex AI Workbench instance. The backend is powered by FastAPI/uvicorn and the front-end is a React + Vite application.
 
 > Status: complete (engine, API, and review console). A syntax pass
 > (`python -m compileall hl_verifier`) before first run is advisable.
@@ -161,9 +159,17 @@ hl_verifier/
     vectorstore.py         SQLite + numpy vector store (embedded passages, cosine search)
   api/
     app.py                 FastAPI routes (auth, admin, checklist CRUD, evaluate, decisions, case review, search)
-  web/
-    index.html             the review console incl. login, case header, AI review, checklist & user managers
-  warm.py                  pre-extract + pre-index every case before a demo (resumable)
+
+frontend/
+  package.json             Node dependencies
+  vite.config.js           Vite configuration
+  src/
+    App.jsx                Main React Router and Role-Based Routing
+    Login.jsx              Authentication screen
+    AdminPortal.jsx        Super Admin, Maker, Approver, and Applier role views
+    UserPortal.jsx         Verifier view for adjudicating cases
+    ...
+
 
 # docs at the project root:
 CLAUDE.md  README.md  finance.md  agentic_ai.md  roadmap.md  EVALUATION.md
@@ -268,19 +274,29 @@ per type behaves exactly as before.
 Run from the **project root** (the folder containing `app.py` and `hl_verifier/`):
 
 ```bash
-# 0. sanity first — no Gemini, no data, a throwaway temp dir; must end 60/60:
-python smoke_test.py
+# 0. install backend requirements
+pip install -r requirements.txt
 
-# 1. (once, before a demo) populate the extraction cache so the live run is instant.
+# 1. install frontend requirements
+cd frontend && npm install && cd ..
+
+# 2. sanity first — no Gemini, no data, a throwaway temp dir; must end 60/60:
+python backend/smoke_test.py
+
+# 3. (once, before a demo) populate the extraction cache so the live run is instant.
 #    This is the step that actually calls Gemini. Also seeds the dynamic checklist.
-python warm.py
+python backend/warm.py
 
-# 2. start the API + console. ONE process (the default) — the concurrency
-#    layer (pipeline/jobs.py) shares work in-process; do not pass --workers.
-uvicorn app:app --host 0.0.0.0 --port 8080
+# 4. start the API (Backend)
+cd backend
+uvicorn hl_verifier.api.app:app --host 0.0.0.0 --port 8000 &
+
+# 5. start the Frontend (Vite)
+cd frontend
+npm run dev
 ```
 
-**First sign-in:** open the console — with no accounts yet it shows a one-time
+**First sign-in:** open the Vite frontend URL (`http://localhost:5170`). With no accounts yet, it shows a one-time
 "create the first administrator" screen (no `export`, no default password).
 The sign-in screen also runs a connection self-check and shows the API base it
 resolved — useful behind the Workbench proxy (`/proxy/<port>/`, keep the
@@ -301,8 +317,8 @@ HL_AUTH_MODE=off uvicorn app:app --host 0.0.0.0 --port 8085
 `warm.py` also initialises the SQLite decision database (`review.db`), the
 user table and the dynamic checklist table.
 
-Then open the console in a browser. On a Workbench instance use the proxy URL
-(e.g. forward port 8080), or browse to `http://<host>:8080/`. **Sign in as
+Then open the frontend console in a browser. On a Workbench instance use the proxy URL
+(e.g. forward port 5170), or browse to `http://localhost:5170/`. **Sign in as
 `admin`**, change the password (top-right "Password"), create checker accounts
 under "Users", and grant checklist-edit permission to whoever should manage
 checkpoints. Reviewers sign in with their own accounts; every decision is

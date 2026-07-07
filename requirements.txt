@@ -1,0 +1,14 @@
+# Backend Dependencies
+fastapi
+uvicorn
+google-genai
+pydantic
+python-multipart
+numpy
+pandas
+openpyxl
+
+# Security & Auth
+PyJWT
+passlib
+argon2-cffi
