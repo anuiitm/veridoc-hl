@@ -1,0 +1,2140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Loan File Verification</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+
+  :root{
+    --bg:#f0f4f8; --surface:#ffffffcc; --border:rgba(0,0,0,0.08); --border-strong:rgba(0,0,0,0.12);
+    --ink:#0f172a; --muted:#475569; --faint:#94a3b8;
+    --accent:#003F72; --accent-ink:#002D52;
+    --ltfs-orange:#E87722;
+    --highlight-yellow: #FEDF00; --cyan-accent: #3CC4DA;
+    --row-sel:rgba(60, 196, 218, 0.1);
+    /* status palette */
+    --ex-ink:#9f1239; --ex-bg:#ffe4e6; --ex-bd:#fecdd3;
+    --warn-ink:#9a3412; --warn-bg:#ffedd5; --warn-bd:#fed7aa;
+    --miss-ink:#991b1b; --miss-bg:#fee2e2; --miss-bd:#fecaca;
+    --pend-ink:#334155; --pend-bg:#f1f5f9; --pend-bd:#e2e8f0;
+    --ok-ink:#166534; --ok-bg:#dcfce7; --ok-bd:#bbf7d0;
+    --na-ink:#475569; --na-bg:#e2e8f0; --na-bd:#cbd5e1;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --ui:'Outfit',system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{
+    font-family:var(--ui); color:var(--ink); background:var(--bg);
+    background-image: radial-gradient(at 0% 0%, rgba(60, 196, 218, 0.1) 0px, transparent 50%),
+                      radial-gradient(at 100% 100%, rgba(0, 63, 114, 0.1) 0px, transparent 50%);
+    background-attachment: fixed;
+    font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent); text-decoration:none; transition: color 0.2s}
+  a:hover{color:var(--cyan-accent)}
+  .mono{font-family:var(--mono)}
+  .num{font-variant-numeric:tabular-nums}
+  .muted{color:var(--muted)}
+  .faint{color:var(--faint)}
+
+  /* ---- top bar ---- */
+  header.topbar{
+    position:sticky; top:0; z-index:20; 
+    background:rgba(255, 255, 255, 0.8); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    border-bottom:1px solid var(--border); box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05);
+    display:flex; align-items:center; gap:16px; padding:12px 24px; flex-wrap:wrap;
+  }
+  .brand{font-weight:800; letter-spacing:0; font-size:18px; white-space:nowrap; color:var(--accent)}
+  .brand .sub{color:var(--cyan-accent); font-weight:600; margin-left:4px}
+  .topbar .spacer{flex:1}
+  .field{display:flex; align-items:center; gap:8px}
+  .field label{color:var(--muted); font-size:13px; font-weight:500; text-transform:uppercase; letter-spacing:0.05em}
+  select,input[type=text],input[type=password]{
+    font:inherit; color:var(--ink); background:rgba(255,255,255,0.9);
+    border:1px solid var(--border-strong); border-radius:8px; padding:6px 12px;
+    transition: all 0.2s; box-shadow: inset 0 1px 2px rgba(0,0,0,0.05);
+  }
+  select:focus,input[type=text]:focus,input[type=password]:focus{
+    outline:none; border-color:var(--cyan-accent); box-shadow:0 0 0 3px rgba(60,196,218,0.2);
+  }
+  input.flash{border-color:var(--ex-ink); background:var(--ex-bg)}
+  .statusline{padding:8px 24px; min-height:32px; color:var(--muted); font-size:13px;
+    border-bottom:1px solid var(--border); background:rgba(255,255,255,0.5); backdrop-filter:blur(4px); font-weight:500;}
+  .statusline.err{color:var(--ex-ink); background:var(--ex-bg); font-weight:600;}
+  .userchip{display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600;
+    border:1px solid var(--border); border-radius:20px; padding:4px 14px; background:rgba(255,255,255,0.8); box-shadow:0 2px 5px rgba(0,0,0,0.02)}
+  .userchip .role{font-size:11px; font-weight:700; text-transform:uppercase;
+    letter-spacing:.05em; color:var(--ltfs-orange)}
+
+  /* ---- login overlay ---- */
+  .login-wrap{position:fixed; inset:0; z-index:100; background:rgba(15, 23, 42, 0.95);
+    display:none; align-items:center; justify-content:center;
+    background-image: radial-gradient(at 0% 0%, rgba(60, 196, 218, 0.2) 0px, transparent 50%),
+                      radial-gradient(at 100% 100%, rgba(0, 63, 114, 0.3) 0px, transparent 50%);
+  }
+  body.login-open .login-wrap{display:flex}
+  body.login-open header.topbar, body.login-open .statusline,
+  body.login-open main, body.login-open .kbd-hint{display:none}
+  .login-card{background:rgba(255, 255, 255, 0.1); border:1px solid rgba(255, 255, 255, 0.2);
+    border-radius:24px; padding:40px; width:400px; box-shadow:0 20px 40px rgba(0,0,0,0.2);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); color: white;}
+  .login-card h1{font-size:24px; margin:0 0 4px; font-weight:800; tracking-tight;}
+  .login-card .sub{color:rgba(255,255,255,0.7); font-size:14px; margin-bottom:24px}
+  .login-card label{display:block; font-size:12px; color:rgba(255,255,255,0.8); margin:12px 0 4px; font-weight:600; text-transform:uppercase; letter-spacing:0.05em}
+  .login-card input{width:100%; background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.1); color:white;}
+  .login-card input:focus{border-color:var(--cyan-accent); box-shadow:0 0 0 3px rgba(60,196,218,0.2);}
+  .login-err{color:var(--ex-bd); font-size:13px; min-height:18px; margin-top:12px; background:rgba(159,18,57,0.3); padding:8px; border-radius:8px;}
+  .login-card button{width:100%; background:linear-gradient(to right, var(--accent), var(--cyan-accent)); border:none; color:white; padding:12px; border-radius:12px; font-weight:bold; cursor:pointer; margin-top:20px; font-size:14px; transition:transform 0.2s, box-shadow 0.2s;}
+  .login-card button:hover{transform:translateY(-1px); box-shadow:0 10px 20px rgba(60,196,218,0.2);}
+
+  /* ---- layout ---- */
+  main{display:block; padding:24px; max-width:1400px; margin:0 100px;
+    transition:margin-right .3s cubic-bezier(0.4, 0, 0.2, 1)}
+  body.drawer-open main{margin-right:46vw}
+  
+  .panel{background:var(--surface); backdrop-filter:blur(10px); border:1px solid var(--border);
+    border-radius:16px; margin-bottom:20px; box-shadow: 0 10px 30px -10px rgba(0,0,0,0.05); overflow:hidden; transition:transform 0.2s}
+  .panel:hover{transform:translateY(-2px); box-shadow: 0 20px 40px -10px rgba(0,0,0,0.08);}
+  
+  .panel > h2{
+    margin:0; padding:16px 20px; font-size:14px; font-weight:800;
+    text-transform:uppercase; letter-spacing:.06em; color:var(--accent);
+    border-bottom:1px solid var(--border); display:flex; align-items:center; gap:12px;
+    background:rgba(255,255,255,0.5)}
+  .panel > h2 .count{color:var(--cyan-accent); font-weight:800; background:rgba(60,196,218,0.1); padding:2px 8px; border-radius:12px; font-size:12px}
+  .panel > h2 .right{margin-left:auto; display:flex; gap:10px; align-items:center}
+  .panel .body{padding:16px 20px}
+
+  /* ---- case at a glance ---- */
+  .glance{display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr));
+    gap:8px 18px}
+  .glance .g{min-width:0}
+  .glance .gl{font-size:10.5px; font-weight:700; text-transform:uppercase;
+    letter-spacing:.05em; color:var(--faint)}
+  .glance .gv{font-size:13px; margin-top:1px; overflow-wrap:break-word}
+  .glance .gv .src{font-size:11px}
+  .narrative{margin-top:11px; padding:9px 12px; background:#f7f9fb;
+    border:1px solid var(--border); border-radius:4px; font-size:13px; line-height:1.55}
+  .narrative .nl{font-size:10.5px; font-weight:700; text-transform:uppercase;
+    letter-spacing:.05em; color:var(--faint); margin-bottom:3px}
+
+  /* ---- AI observations ---- */
+  .obs{border-top:1px solid var(--border); padding:10px 13px}
+  .obs:first-child{border-top:none}
+  .obs .head{display:flex; align-items:center; gap:9px; flex-wrap:wrap}
+  .obs .title{font-weight:600; margin:4px 0 2px}
+  .obs .reasoning{color:var(--muted); font-size:12.5px}
+  .obs .rec{margin-top:4px; font-size:12.5px}
+  .obs .rec b{font-weight:650}
+  .sev{display:inline-flex; align-items:center; gap:5px; font-size:11px;
+    font-weight:700; padding:1.5px 8px; border-radius:10px; border:1px solid;
+    text-transform:uppercase; letter-spacing:.03em}
+  .sev.high{color:var(--ex-ink); background:var(--ex-bg); border-color:var(--ex-bd)}
+  .sev.medium{color:var(--warn-ink); background:var(--warn-bg); border-color:var(--warn-bd)}
+  .sev.low{color:var(--pend-ink); background:var(--pend-bg); border-color:var(--pend-bd)}
+  .cat{font-size:11px; color:var(--faint); text-transform:uppercase; letter-spacing:.04em}
+
+  /* ---- summary ---- */
+  .sumrow{display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px}
+  .progress{flex:1; min-width:180px; height:8px; background:#eceef1;
+    border:1px solid var(--border); border-radius:6px; overflow:hidden}
+  .progress > i{display:block; height:100%; background:var(--accent); width:0}
+  .progress-label{font-size:12px; color:var(--muted); white-space:nowrap}
+  .counts{display:flex; flex-wrap:wrap; gap:6px}
+
+  /* ---- status pill ---- */
+  .pill{display:inline-flex; align-items:center; gap:5px; font-size:11px;
+    font-weight:600; padding:1.5px 7px; border-radius:10px; border:1px solid;
+    white-space:nowrap; line-height:1.5}
+  .pill .dot{width:6px; height:6px; border-radius:50%; background:currentColor; opacity:.85}
+  .pill.exception{color:var(--ex-ink); background:var(--ex-bg); border-color:var(--ex-bd)}
+  .pill.needs_signoff,.pill.manual_review{color:var(--warn-ink); background:var(--warn-bg); border-color:var(--warn-bd)}
+  .pill.document_missing{color:var(--miss-ink); background:var(--miss-bg); border-color:var(--miss-bd)}
+  .pill.pending_system{color:var(--pend-ink); background:var(--pend-bg); border-color:var(--pend-bd)}
+  .pill.verified{color:var(--ok-ink); background:var(--ok-bg); border-color:var(--ok-bd)}
+  .pill.not_applicable{color:var(--na-ink); background:var(--na-bg); border-color:var(--na-bd)}
+  .lowconf{color:var(--warn-ink); background:var(--warn-bg); border:1px solid var(--warn-bd);
+    font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:9px}
+  .aitag{color:var(--accent); background:#eef3fb; border:1px solid #cdd9ec;
+    font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:9px;
+    text-transform:uppercase; letter-spacing:.03em}
+
+  /* ---- document inventory ---- */
+  .chips{display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+  .chip{font-family:var(--mono); font-size:11.5px; padding:2px 8px; border-radius:3px;
+    border:1px solid var(--border); background:#fbfcfd; color:var(--ink)}
+  .chip.miss{color:var(--miss-ink); background:var(--miss-bg); border-color:var(--miss-bd)}
+  .chip.unk{color:var(--warn-ink); background:var(--warn-bg); border-color:var(--warn-bd)}
+  .inv-line{display:flex; gap:10px; align-items:baseline; margin:3px 0}
+  .inv-line .k{width:104px; color:var(--muted); font-size:12px; flex:none}
+
+  /* ---- item / check rows ---- */
+  .item{border-top:1px solid var(--border); padding:10px 13px}
+  .item:first-child{border-top:none}
+  .item.selected{background:var(--row-sel); box-shadow:inset 3px 0 0 var(--accent)}
+  .item .head{display:flex; align-items:center; gap:9px; flex-wrap:wrap}
+  .idbadge{font-family:var(--mono); font-size:11px; color:var(--muted);
+    border:1px solid var(--border); border-radius:3px; padding:0 5px; background:#fbfcfd}
+  .sectag{font-size:11px; color:var(--faint)}
+  .item .text{margin:4px 0 2px; font-weight:550}
+  .item .finding{color:var(--muted); font-size:12.5px}
+  .evidence{margin-top:5px; display:flex; flex-wrap:wrap; gap:5px 12px; font-size:12px}
+  .evidence .src{font-family:var(--mono); font-size:11.5px}
+  .snip{color:var(--faint); font-style:italic}
+
+  /* ---- reconciliation tables ---- */
+  table.recon{border-collapse:collapse; width:100%; margin-top:7px; font-size:12px}
+  table.recon th,table.recon td{border:1px solid var(--border); padding:4px 8px; text-align:left; vertical-align:top}
+  table.recon th{background:#f6f8fa; color:var(--muted); font-weight:600; font-size:11px;
+    text-transform:uppercase; letter-spacing:.03em}
+  table.recon td.doc{font-family:var(--mono); color:var(--ink); white-space:nowrap; width:1%}
+  table.recon td.data{font-family:var(--mono)}
+  a.src{color:var(--accent)}
+
+  /* ---- reasoning / calculation block ---- */
+  .calc{margin-top:8px; border:1px solid var(--border); border-radius:4px;
+    background:#fbfcfd; padding:8px 11px}
+  .calc-title{font-size:10.5px; font-weight:700; text-transform:uppercase;
+    letter-spacing:.05em; color:var(--muted); margin-bottom:6px}
+  .calc-steps{display:flex; flex-direction:column; gap:3px; margin-bottom:6px}
+  .calc-step{display:flex; gap:10px; flex-wrap:wrap; font-size:12.5px}
+  .cs-label{color:var(--muted); min-width:200px; flex:0 0 auto}
+  .cs-val{font-family:var(--mono)}
+  .calc-rule{font-size:11.5px; color:var(--muted); margin:0 0 5px;
+    padding-left:8px; border-left:2px solid var(--border)}
+  .cs-raw{color:var(--muted); font-family:var(--mono); font-size:11px}
+  .gd{font-family:var(--mono); font-size:11px; color:var(--muted); margin-top:1px}
+  .calc-formula{font-family:var(--mono); font-size:12.5px; color:var(--ink);
+    background:#eef1f5; border:1px solid var(--border); border-radius:3px;
+    padding:3px 8px; display:inline-block; margin:0 0 5px}
+  .calc-verdict{font-size:12.5px; margin-bottom:3px}
+  .calc-gridcap{font-size:11px; color:var(--muted); margin:7px 0 3px}
+  .calc-refs{margin-top:6px; font-size:11.5px; color:var(--muted)}
+  .calc-refs .cr-label{font-weight:700; text-transform:uppercase;
+    letter-spacing:.04em; font-size:10px}
+  .calc-refs ul{margin:2px 0 0; padding-left:16px}
+  .calc-refs li{margin:1px 0}
+  mark{background:#fbf0bd; color:inherit; padding:0 1px; border-radius:2px}
+  .mtag{font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.03em;
+    padding:1px 6px; border-radius:9px; border:1px solid}
+  .mtag.exact{color:var(--ok-ink); background:var(--ok-bg); border-color:var(--ok-bd)}
+  .mtag.partial{color:var(--warn-ink); background:var(--warn-bg); border-color:var(--warn-bd)}
+  .mtag.related{color:var(--pend-ink); background:var(--pend-bg); border-color:var(--pend-bd)}
+
+  /* ---- OTC/PDD readiness ---- */
+  .meter{height:8px; border:1px solid var(--border); border-radius:6px; overflow:hidden;
+    background:#eceef1; margin:6px 0; max-width:340px}
+  .meter > i{display:block; height:100%}
+  .meter.open > i{background:var(--warn-ink)}
+  .meter.clear > i{background:var(--ok-ink)}
+  .typetag{font-family:var(--mono); font-size:10.5px; font-weight:700; padding:1px 6px;
+    border-radius:3px; border:1px solid}
+  .typetag.OTC{color:var(--ex-ink); background:var(--ex-bg); border-color:var(--ex-bd)}
+  .typetag.PDD{color:var(--accent); background:#eef3fb; border-color:#cdd9ec}
+  .typetag.UNKNOWN{color:var(--na-ink); background:var(--na-bg); border-color:var(--na-bd)}
+
+  /* ---- actions ---- */
+  .actions{margin-top:9px; display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+  .act{font:inherit; font-size:12px; font-weight:550; cursor:pointer;
+    border:1px solid var(--border-strong); background:var(--surface); color:var(--ink);
+    border-radius:3px; padding:3px 10px}
+  .act:hover{border-color:var(--accent); color:var(--accent-ink)}
+  .act.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  .act.primary:hover{background:var(--accent-ink); color:#fff}
+  .act.neg{color:var(--ex-ink); border-color:var(--ex-bd)}
+  .act.neg:hover{border-color:var(--ex-ink); color:var(--ex-ink)}
+  .act[disabled]{opacity:.5; cursor:default}
+  .note-in{font:inherit; font-size:12px; padding:3px 7px; min-width:170px; flex:1;
+    border:1px solid var(--border); border-radius:3px}
+  .decided{margin-top:7px; font-size:12px; color:var(--muted);
+    border-left:2px solid var(--ok-bd); padding:2px 0 2px 9px}
+  .decided .who{color:var(--ink); font-weight:600}
+  .decided .note{display:block; color:var(--faint)}
+
+  .collapsed .body{display:none}
+  .toggle{cursor:pointer; user-select:none}
+  .toggle .caret{display:inline-block; width:9px; color:var(--faint); transition:transform .12s}
+  .collapsed .toggle .caret{transform:rotate(-90deg)}
+  .panel.dim{opacity:.78}
+  .panel.dim .item .text{font-weight:500}
+
+  /* ---- manager tables (checklist / users) ---- */
+  table.mgr{border-collapse:collapse; width:100%; font-size:12.5px}
+  table.mgr th,table.mgr td{border-bottom:1px solid var(--border); padding:6px 9px;
+    text-align:left; vertical-align:top}
+  table.mgr th{color:var(--muted); font-weight:600; font-size:11px;
+    text-transform:uppercase; letter-spacing:.03em; background:#f6f8fa}
+  table.mgr tr.inactive td{opacity:.55}
+  .formrow{display:flex; flex-wrap:wrap; gap:8px; align-items:flex-start; margin:6px 0}
+  .formrow label{font-size:12px; color:var(--muted); min-width:110px; padding-top:5px}
+  .formrow input[type=text],.formrow input[type=password],.formrow select,
+  .formrow textarea{flex:1; min-width:220px; font:inherit; font-size:12.5px;
+    border:1px solid var(--border-strong); border-radius:3px; padding:4px 7px}
+  .formrow textarea{min-height:52px; resize:vertical}
+  .docchecks{display:flex; flex-wrap:wrap; gap:4px 12px; flex:1}
+  .docchecks label{display:inline-flex; gap:5px; align-items:center; min-width:0;
+    font-size:12px; color:var(--ink); padding-top:0}
+  .auditrow{border-top:1px solid var(--border); padding:6px 0; font-size:12px}
+  .auditrow:first-child{border-top:none}
+  .auditrow .who{font-weight:600}
+
+  /* ---- processing ---- */
+  .processing{padding:36px 16px; text-align:center; color:var(--muted)}
+  .spin{display:inline-block; width:14px; height:14px; border:2px solid var(--border-strong);
+    border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite;
+    vertical-align:-2px; margin-right:8px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---- drawer ---- */
+  aside.drawer{position:fixed; top:0; right:0; height:100vh; width:46vw;
+    background:var(--surface); border-left:1px solid var(--border-strong);
+    transform:translateX(100%); transition:transform .15s ease; z-index:30;
+    display:flex; flex-direction:column}
+  body.drawer-open aside.drawer{transform:translateX(0)}
+  .drawer .dhead{display:flex; align-items:center; gap:10px; padding:8px 12px;
+    border-bottom:1px solid var(--border)}
+  .drawer .dhead .t{font-family:var(--mono); font-size:12px}
+  .drawer iframe{flex:1; border:none; width:100%}
+  .iconbtn{font:inherit; cursor:pointer; border:1px solid var(--border-strong);
+    background:var(--surface); border-radius:3px; padding:2px 9px; font-size:12px}
+
+  .kbd-hint{font-size:11.5px; color:var(--faint); padding:0 16px 16px;
+    max-width:1180px; margin:0 auto}
+  .kbd-hint kbd{font-family:var(--mono); font-size:11px; background:#eceef1;
+    border:1px solid var(--border); border-radius:3px; padding:0 4px}
+  .empty{padding:30px 13px; color:var(--muted); text-align:center}
+  .searchrow{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  #searchBox{min-width:300px; flex:1}
+  .sr{border-top:1px solid var(--border); padding:7px 0}
+  .sr:first-child{border-top:none}
+  .sr .srhead{display:flex; align-items:center; gap:8px; margin-bottom:2px}
+  .sr .srtext{color:var(--muted); font-size:12.5px}
+  .askanswer{white-space:normal; line-height:1.5; font-size:13.5px}
+  .asksrc{margin-top:8px; font-size:12px; color:var(--faint)}
+
+  @media (max-width:900px){
+    body.drawer-open main{margin-right:0}
+    aside.drawer{width:100vw}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important; animation:none !important}
+  }
+  :focus-visible{outline:2px solid var(--accent); outline-offset:1px}
+</style>
+</head>
+<body>
+
+<div class="login-wrap" id="loginWrap">
+  <form class="login-card" id="loginForm">
+    <h1>Home Loan File Verification</h1>
+    <div class="sub" id="loginSub">Sign in to review cases. Accounts are created by an admin.</div>
+    <label for="loginUser">Username</label>
+    <input id="loginUser" type="text" autocomplete="username" required>
+    <label for="loginPass">Password</label>
+    <input id="loginPass" type="password" autocomplete="current-password" required>
+    <div id="setupExtra" hidden>
+      <label for="loginPass2">Confirm password</label>
+      <input id="loginPass2" type="password" autocomplete="new-password">
+    </div>
+    <div class="login-err" id="loginErr"></div>
+    <div class="actions" style="margin-top:6px">
+      <button class="act primary" type="submit" id="loginBtn">Sign in</button>
+    </div>
+    <div class="sub" id="loginDiag" style="margin-top:10px"></div>
+  </form>
+</div>
+
+<header class="topbar">
+  <div class="brand">Home Loan File Verification<span class="sub">document review console</span></div>
+  <div class="spacer"></div>
+  <div class="field">
+    <label for="caseSel">Case</label>
+    <select id="caseSel"><option value="">Select…</option></select>
+  </div>
+  <button class="iconbtn" id="newCaseBtn">New case</button>
+  <button class="iconbtn" id="checklistBtn">Checklist</button>
+  <button class="iconbtn" id="usersBtn" hidden>Users</button>
+  <span class="userchip" id="userChip" hidden></span>
+  <button class="iconbtn" id="accountBtn" title="Change password">Password</button>
+  <button class="iconbtn" id="logoutBtn">Sign out</button>
+</header>
+<div id="statusline" class="statusline">Select a case to begin.</div>
+
+<main id="main"><div class="empty">No case loaded.</div></main>
+<div class="kbd-hint" id="kbdHint" hidden>
+  Keyboard: <kbd>j</kbd>/<kbd>k</kbd> move &middot; <kbd>a</kbd> accept / confirm &middot;
+  <kbd>d</kbd> decline / confirm issue &middot; <kbd>o</kbd> open evidence
+</div>
+
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="dhead">
+    <span class="t" id="drawerTitle">Document</span>
+    <span class="spacer" style="flex:1"></span>
+    <a id="drawerNewTab" class="iconbtn" target="_blank" rel="noopener">Open in new tab</a>
+    <button class="iconbtn" id="drawerClose">Close</button>
+  </div>
+  <iframe id="pdfFrame" title="Document viewer"></iframe>
+</aside>
+
+<script>
+"use strict";
+const enc = encodeURIComponent;
+const $ = (id) => document.getElementById(id);
+const state = {
+  token: null, user: null,
+  caseId: null, data: null, selectedItemId: null,
+  collapsed: { pending: true, verified: true, na: true, r6: true },
+  mode: "review", docTypes: [], uploadFiles: [], assign: {},
+  searchQuery: "", searchResults: null, searchMode: "", indexMsg: "",
+  askQuery: "", askResult: null, askBusy: false,
+  reviewBusy: false,           // whole-case AI review in flight
+  splitPlans: {}, splitBusy: null,   // Sort & split: filename -> proposed plan
+  needsSetup: false,                 // first-run: no accounts exist yet
+  authDisabled: false,               // HL_AUTH_MODE=off (test only)
+  pollTimer: null,             // processing-state poll
+  checklist: null, checklistAudit: null,   // checklist manager data
+  users: null, userAudit: null,            // admin panel data
+};
+
+const STATUS_LABEL = {
+  verified:"Verified", exception:"Exception", document_missing:"Missing",
+  pending_system:"Pending system", not_applicable:"N/A",
+  manual_review:"Manual review", needs_signoff:"Needs sign-off",
+};
+const ACTION_LABEL = {
+  accept:"Accept", decline:"Decline", override_accept:"Override and accept",
+  confirm_issue:"Confirm issue", raise_query:"Raise query", note:"Add note",
+  waive:"Waive", confirm_signoff:"Confirm sign-off",
+};
+// On an AI observation, "override_accept" reads as dismissing the observation.
+const OBS_ACTION_LABEL = {
+  confirm_issue:"Confirm issue", override_accept:"Dismiss",
+  raise_query:"Raise query", note:"Add note",
+};
+const POSITIVE = new Set(["accept","confirm_signoff","override_accept"]);
+const NEGATIVE = new Set(["decline","confirm_issue"]);
+const MODE_LABEL = {
+  auto_doc:"auto (document rule)", auto_recon:"auto (cross-document)",
+  auto_policy:"auto (pricing grid)", signoff:"sign-off (human)",
+  manual:"manual (human)", system:"system data", conditional:"conditional",
+  ai_check:"AI-evaluated",
+};
+
+function esc(s){
+  return String(s==null?"":s).replace(/[&<>"']/g, c => (
+    {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function setStatus(msg, isErr){
+  const el = $("statusline");
+  el.textContent = msg || "";
+  el.classList.toggle("err", !!isErr);
+}
+function showError(msg){ setStatus(msg, true); }
+
+// On Vertex AI Workbench the app is served behind jupyter-server-proxy at a path
+// like /proxy/<port>/. An absolute URL ("/api/...") would bypass that mount and
+// hit the Jupyter server itself, so every request is anchored to the mount.
+function apiUrl(path){
+  const rel = String(path).replace(/^\//, "");
+  const m = location.pathname.match(/^(.*?\/proxy\/[^/]+)(?:\/|$)/);
+  if(m) return m[1] + "/" + rel;
+  const base = location.pathname.endsWith("/")
+    ? location.pathname
+    : location.pathname.replace(/[^/]*$/, "");
+  return base + rel;
+}
+
+// Jupyter / jupyter-server-proxy guards POST/PUT/DELETE with an XSRF token —
+// echo the (non-HttpOnly) _xsrf cookie back as a header. Harmless off-proxy.
+function xsrfHeader(){
+  const m = document.cookie.match(/(?:^|;\s*)_xsrf=([^;]+)/);
+  return m ? { "X-XSRFToken": decodeURIComponent(m[1]) } : {};
+}
+function authHeader(){
+  return state.token ? { "Authorization": "Bearer " + state.token } : {};
+}
+// The Workbench inverting proxy STRIPS the Authorization header, so the
+// server also accepts the HttpOnly session cookie — and requires this custom
+// header on every state-changing request as the CSRF guard (a cross-site page
+// cannot attach custom headers without a CORS preflight we never grant).
+function csrfGuard(){
+  return { "X-Requested-With": "hl-console" };
+}
+
+async function fetchJSON(url, opts){
+  opts = Object.assign({}, opts);
+  opts.headers = Object.assign({}, opts.headers, xsrfHeader(), authHeader(),
+                               csrfGuard());
+  const r = await fetch(apiUrl(url), opts);
+  if(r.status === 401){
+    // session expired or revoked: back to the sign-in screen
+    openLogin("Your session has ended — sign in again.");
+    throw new Error("not signed in");
+  }
+  const txt = await r.text();
+  let body = null;
+  try { body = txt ? JSON.parse(txt) : null; } catch { body = txt; }
+  if(!r.ok){
+    const d = (body && body.detail !== undefined) ? body.detail : (body || r.statusText);
+    throw new Error(typeof d === "string" ? d : JSON.stringify(d));
+  }
+  return body;
+}
+
+// ---- auth ----
+function openLogin(msg){
+  state.token = null; state.user = null;
+  try{ localStorage.removeItem("hl_token"); }catch{}
+  document.body.classList.add("login-open");
+  $("loginErr").textContent = msg || "";
+  setTimeout(() => $("loginUser").focus(), 50);
+  checkLoginMode();   // async: first-run setup? backend reachable?
+}
+// First-run detection + a connection self-check. The self-check matters on
+// Vertex AI Workbench, where the console is served behind a proxy path like
+// /proxy/8085/ — if the resolved API base is wrong, the reason is shown right
+// on the sign-in screen instead of a silent failure.
+async function checkLoginMode(){
+  const base = apiUrl("/api");
+  try{
+    const h = await fetch(apiUrl("/api/health"));
+    if(!h.ok) throw new Error("HTTP " + h.status);
+    const hj = await h.json();
+    $("loginDiag").textContent = "Server OK at " + base + " · AI: "
+      + (hj.gemini ? "ready" : "unavailable")
+      + (hj.docai ? " · OCR: ready" : "");
+  }catch(e){
+    $("loginDiag").textContent = "Cannot reach the server at " + base
+      + " (" + e.message + "). If you are on the Workbench proxy, open the "
+      + "app at /proxy/<port>/ (with the trailing slash).";
+    return;
+  }
+  try{
+    const s = await (await fetch(apiUrl("/api/auth/status"))).json();
+    state.needsSetup = !!s.needs_setup;
+  }catch{ state.needsSetup = false; }
+  $("setupExtra").hidden = !state.needsSetup;
+  $("loginSub").textContent = state.needsSetup
+    ? "First run — no accounts exist yet. Create the first administrator "
+      + "account now (this screen appears only once)."
+    : "Sign in to review cases. Accounts are created by an admin.";
+  $("loginBtn").textContent = state.needsSetup
+    ? "Create administrator & sign in" : "Sign in";
+}
+function applyUserToChrome(){
+  const u = state.user;
+  $("userChip").hidden = !u;
+  if(u){
+    $("userChip").innerHTML = esc(u.username)
+      + ' <span class="role">' + esc(u.role) + "</span>"
+      + (state.authDisabled
+         ? ' <span class="role" style="color:var(--ex-ink)">AUTH OFF — test mode</span>' : "")
+      + (u.can_edit_checklist && u.role !== "admin"
+         ? ' <span class="faint">checklist editor</span>' : "");
+  }
+  $("usersBtn").hidden = !(u && u.role === "admin") || state.authDisabled;
+  $("accountBtn").hidden = !!state.authDisabled;
+  $("logoutBtn").hidden = !!state.authDisabled;
+}
+async function doLogin(ev){
+  ev.preventDefault();
+  $("loginBtn").disabled = true;
+  $("loginErr").textContent = "";
+  try{
+    if(state.needsSetup && $("loginPass").value !== $("loginPass2").value){
+      $("loginErr").textContent = "Passwords do not match.";
+      return;
+    }
+    const url = state.needsSetup ? "/api/auth/setup" : "/api/auth/login";
+    const r = await fetch(apiUrl(url), {
+      method:"POST",
+      headers: Object.assign({ "Content-Type":"application/json" },
+                             xsrfHeader(), csrfGuard()),
+      body: JSON.stringify({ username: $("loginUser").value.trim(),
+                             password: $("loginPass").value }),
+    });
+    const body = await r.json().catch(() => null);
+    if(!r.ok){
+      $("loginErr").textContent = (body && body.detail) || "Sign-in failed.";
+      if(r.status === 409){ state.needsSetup = false; checkLoginMode(); }
+      return;
+    }
+    state.token = body.token; state.user = body.user;
+    state.needsSetup = false;
+    try{ localStorage.setItem("hl_token", state.token); }catch{}
+    $("loginPass").value = ""; $("loginPass2").value = "";
+    document.body.classList.remove("login-open");
+    applyUserToChrome();
+    await afterLogin();
+  }catch(e){
+    $("loginErr").textContent = "Sign-in failed: " + e.message;
+  }finally{
+    $("loginBtn").disabled = false;
+  }
+}
+async function doLogout(){
+  try{ await fetchJSON("/api/auth/logout", { method:"POST" }); }catch{}
+  stopPolling();
+  state.data = null; state.caseId = null; state.mode = "review";
+  $("main").innerHTML = '<div class="empty">No case loaded.</div>';
+  openLogin("Signed out.");
+}
+
+// ---- loading ----
+async function refreshCases(selectId){
+  try{
+    const r = await fetchJSON("/api/cases");
+    const sel = $("caseSel");
+    sel.innerHTML = '<option value="">Select…</option>';
+    (r.cases || []).forEach(c => {
+      const o = document.createElement("option");
+      o.value = c; o.textContent = c; sel.appendChild(o);
+    });
+    if(selectId) sel.value = selectId;
+    return r.cases || [];
+  }catch(e){
+    if(e.message !== "not signed in")
+      showError("Could not load case list: " + e.message);
+    return [];
+  }
+}
+
+async function afterLogin(){
+  try{
+    const dt = await fetchJSON("/api/doc-types");
+    state.docTypes = dt.doc_types || [];
+  }catch{ state.docTypes = []; }
+  const cases = await refreshCases(state.caseId);
+  if(state.caseId){ await loadCase(state.caseId); return; }
+  if(cases.length === 0){
+    setStatus('No cases yet. Use "New case" to upload documents, or place them under DATA_DIR/<case_id>/.');
+  } else {
+    setStatus('Select a case, or use "New case" to upload documents.');
+  }
+}
+
+async function init(){
+  try{ state.token = localStorage.getItem("hl_token") || null; }catch{}
+  // Test-only mode: HL_AUTH_MODE=off on the server disables sign-in entirely
+  // (everything runs as admin). The console then never shows the login screen.
+  try{
+    const s = await (await fetch(apiUrl("/api/auth/status"))).json();
+    state.authDisabled = !!s.auth_disabled;
+  }catch{ state.authDisabled = false; }
+  if(state.authDisabled){
+    try{
+      const me = await fetchJSON("/api/auth/me");
+      state.user = me.user;
+      applyUserToChrome();
+      await afterLogin();
+    }catch(e){ showError("Server unreachable: " + e.message); }
+    return;
+  }
+  if(!state.token){ openLogin(""); return; }
+  try{
+    const me = await fetchJSON("/api/auth/me");
+    state.user = me.user;
+    applyUserToChrome();
+    await afterLogin();
+  }catch(e){ /* fetchJSON already routed to login on 401 */ }
+}
+
+function stopPolling(){
+  if(state.pollTimer){ clearTimeout(state.pollTimer); state.pollTimer = null; }
+}
+
+async function loadCase(caseId, isPoll){
+  if(!caseId){ stopPolling(); state.data = null; state.mode = "review";
+    $("main").innerHTML = '<div class="empty">No case loaded.</div>';
+    $("kbdHint").hidden = true; return; }
+  if(!isPoll){
+    stopPolling();
+    state.caseId = caseId; state.selectedItemId = null; state.mode = "review";
+    state.searchQuery = ""; state.searchResults = null; state.indexMsg = "";
+    state.askQuery = ""; state.askResult = null; state.askBusy = false;
+    state.splitPlans = {}; state.splitBusy = null;
+    setStatus("Loading " + caseId + "…");
+  }
+  try{
+    const r = await fetchJSON("/api/cases/" + enc(caseId));
+    if(caseId !== state.caseId) return;   // user moved on while we fetched
+    if(r.state === "processing"){
+      renderProcessing(r);
+      state.pollTimer = setTimeout(() => loadCase(caseId, true), 2500);
+      return;
+    }
+    if(r.state === "error"){
+      renderComputeError(r);
+      return;
+    }
+    state.data = r;
+    render();
+    setStatus("Loaded " + caseId + ".");
+    ensureIndexed(caseId);  // background; enables the search box when ready
+  }catch(e){
+    if(e.message !== "not signed in")
+      showError("Could not load case: " + e.message);
+  }
+}
+
+function renderProcessing(r){
+  $("kbdHint").hidden = true;
+  const docs = (r.documents_present || []).map(x =>
+    '<span class="chip">' + esc(x) + "</span>").join(" ");
+  $("main").innerHTML =
+    '<section class="panel"><div class="processing">'
+    + '<span class="spin"></span>The AI is reading this file’s documents… '
+    + 'this page refreshes automatically.'
+    + (docs ? '<div style="margin-top:12px" class="chips">' + docs + "</div>" : "")
+    + "</div></section>";
+  setStatus("Processing " + r.case_id + "… (first open of a new file set takes a few minutes)");
+}
+function renderComputeError(r){
+  $("kbdHint").hidden = true;
+  $("main").innerHTML =
+    '<section class="panel"><div class="processing">'
+    + '<div style="color:var(--ex-ink)">Evaluation failed: ' + esc(r.error || "unknown error") + "</div>"
+    + '<div class="actions" style="justify-content:center; margin-top:12px">'
+    + '<button class="act primary" id="retryCase">Try again</button></div>'
+    + "</div></section>";
+  setStatus("Evaluation failed for " + r.case_id + ".", true);
+}
+
+// ---- new case / upload ----
+function docTypeOptions(){
+  return (state.docTypes || [])
+    .map(d => '<option value="' + esc(d.key) + '">' + esc(d.label) + "</option>").join("");
+}
+function guessType(name){
+  const n = String(name).toLowerCase().replace(/[^a-z0-9]/g, "");
+  for(const d of (state.docTypes || [])){
+    if(n.includes(d.key.replace(/[^a-z0-9]/g, ""))) return d.key;
+  }
+  const hints = { valuation:"technical", tsr:"legal", lsr:"legal", search:"legal",
+    policy:"insurance", offer:"sanction", disbursement:"drl", agreement:"loan_agreement",
+    field:"fi", enduse:"enduse" };
+  for(const k in hints){ if(n.includes(k)) return hints[k]; }
+  return "";
+}
+function renderUpload(){
+  state.mode = "upload";
+  stopPolling();
+  $("kbdHint").hidden = true;
+  closeDoc();
+  $("main").innerHTML =
+    '<section class="panel"><h2>New case &middot; upload documents</h2><div class="body">'
+    + '<p class="muted">Add the PDF documents for this loan file (scanned PDFs are '
+    + "expected). Each file's type is detected automatically — confirm or "
+    + "correct it before starting. Files left unassigned are skipped; types you do "
+    + "not upload will show as missing on the checklist.</p>"
+    + '<input id="fileInput" type="file" accept="application/pdf,.pdf" multiple>'
+    + '<div id="fileRows" style="margin-top:11px"></div>'
+    + '<div class="actions" style="margin-top:13px">'
+    + '<button class="act primary" id="startUpload" disabled>Upload and start verification</button>'
+    + '<button class="act" id="cancelUpload">Cancel</button></div>'
+    + '<div id="uploadMsg" class="muted" style="margin-top:9px"></div>'
+    + "</div></section>";
+  $("fileInput").addEventListener("change", onFilesChosen);
+  $("cancelUpload").addEventListener("click", () => {
+    state.mode = "review";
+    if(state.data) render();
+    else $("main").innerHTML = '<div class="empty">No case loaded.</div>';
+    setStatus("Cancelled.");
+  });
+  $("startUpload").addEventListener("click", startUpload);
+}
+function onFilesChosen(){
+  state.uploadFiles = Array.from(($("fileInput").files) || []);
+  state.assign = {};
+  state.userTouched = {};   // rows the reviewer has manually set (don't auto-override)
+  const opts = docTypeOptions()
+    + '<option value="__mixed__">Combined / several documents in one PDF (AI will split)</option>';
+  const rows = state.uploadFiles.map((f, i) => {
+    const g = guessType(f.name); state.assign[i] = g;
+    const sizeMb = (f.size / 1048576).toFixed(2);
+    const big = f.size > 18 * 1048576
+      ? ' <span class="lowconf">large &mdash; may exceed extraction limit</span>' : "";
+    const notpdf = (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf")
+      ? ' <span class="lowconf">not a PDF</span>' : "";
+    return '<div class="inv-line" style="align-items:center; gap:9px">'
+      + '<span class="chip">' + esc(f.name) + "</span>"
+      + '<span class="muted num">' + sizeMb + " MB</span>" + big + notpdf
+      + '<span style="flex:1"></span>'
+      + '<span class="muted cls" data-cls="' + i + '"></span>'
+      + '<select data-fidx="' + i + '"><option value="">Unassigned</option>' + opts + "</select>"
+      + "</div>";
+  }).join("");
+  $("fileRows").innerHTML = rows || '<span class="muted">No files chosen.</span>';
+  state.uploadFiles.forEach((f, i) => {
+    const sel = document.querySelector('select[data-fidx="' + i + '"]');
+    if(sel){ sel.value = state.assign[i] || "";
+      sel.addEventListener("change", e => {
+        const idx = +e.target.getAttribute("data-fidx");
+        state.assign[idx] = e.target.value;
+        state.userTouched[idx] = true;   // reviewer chose: stop auto-detect overriding it
+        updateStartBtn();
+      }); }
+  });
+  updateStartBtn();
+  autoClassifyAll();
+}
+
+// ---- auto-classification (detect each file's type for the reviewer to confirm) ----
+function setRowDetected(i, msg, isWarn){
+  const el = document.querySelector('span.cls[data-cls="' + i + '"]');
+  if(el){ el.textContent = msg || ""; el.classList.toggle("lowconf", !!isWarn); }
+}
+async function classifyOne(i, f){
+  setRowDetected(i, "detecting type…", false);
+  try{
+    const fd = new FormData();
+    fd.append("file", f, f.name);
+    const r = await fetchJSON("/api/classify", { method:"POST", body: fd });
+    if(state.userTouched[i]) return;            // reviewer already chose: respect it
+    if(r && r.doc_key && r.doc_key !== "unknown"){
+      state.assign[i] = r.doc_key;
+      const sel = document.querySelector('select[data-fidx="' + i + '"]');
+      if(sel) sel.value = r.doc_key;
+      setRowDetected(i, "detected: " + (r.label || r.doc_key)
+        + " (" + (r.confidence || "") + ") — confirm or change",
+        r.confidence === "low");
+    } else {
+      setRowDetected(i, "could not auto-detect — please choose", true);
+    }
+  }catch(e){
+    setRowDetected(i, "auto-detect unavailable — choose manually", true);
+  }
+  updateStartBtn();
+}
+function autoClassifyAll(){
+  (state.uploadFiles || []).forEach((f, i) => { classifyOne(i, f); });
+}
+function updateStartBtn(){
+  const btn = $("startUpload");
+  if(btn) btn.disabled = Object.values(state.assign || {}).filter(Boolean).length === 0;
+}
+async function startUpload(){
+  const entries = [];
+  Object.keys(state.assign || {}).forEach(i => {
+    const k = state.assign[i];
+    if(k) entries.push({ file: state.uploadFiles[i], docKey: k });
+  });
+  if(entries.length === 0) return;
+  $("startUpload").disabled = true; $("cancelUpload").disabled = true;
+  try{
+    $("uploadMsg").textContent = "Creating case…";
+    const c = await fetchJSON("/api/cases", { method:"POST" });
+    const cid = c.case_id;
+    for(let i = 0; i < entries.length; i++){
+      const e = entries[i];
+      const mixed = e.docKey === "__mixed__";
+      $("uploadMsg").textContent = "Uploading "
+        + (mixed ? "combined file (to sort after upload)" : e.docKey)
+        + " (" + (i + 1) + " of " + entries.length + ")…";
+      const fd = new FormData();
+      fd.append("file", e.file, e.file.name);
+      // A combined/mixed file is stored untyped; the Sort & split panel on the
+      // case screen then proposes boundaries for the reviewer to verify.
+      const url = mixed ? "/api/cases/" + enc(cid) + "/files"
+                        : "/api/cases/" + enc(cid) + "/files/" + enc(e.docKey);
+      const r = await fetch(apiUrl(url),
+        { method:"POST", body: fd,
+          headers: Object.assign({}, xsrfHeader(), authHeader(), csrfGuard()) });
+      if(!r.ok){
+        let t = await r.text();
+        try{ const j = JSON.parse(t); t = j.detail || t; }catch{}
+        throw new Error(e.docKey + ": " + t);
+      }
+    }
+    $("uploadMsg").textContent = "Verifying documents (first run may take a few minutes)…";
+    await refreshCases(cid);
+    state.mode = "review";
+    await loadCase(cid);
+  }catch(err){
+    $("uploadMsg").innerHTML = '<span style="color:var(--ex-ink)">Upload failed: '
+      + esc(err.message) + "</span>";
+    $("startUpload").disabled = false; $("cancelUpload").disabled = false;
+  }
+}
+
+// ---- search / index ----
+function updateIndexStatus(){
+  const el = $("indexStatus");
+  if(el) el.textContent = state.indexMsg || "";
+}
+async function ensureIndexed(caseId){
+  state.indexMsg = "indexing for search…"; updateIndexStatus();
+  try{
+    const r = await fetchJSON("/api/cases/" + enc(caseId) + "/index", { method:"POST" });
+    if(caseId !== state.caseId) return;  // user moved on
+    state.indexMsg = r.indexed
+      ? ("search ready · " + r.indexed + " passages")
+      : (r.error || "search index empty");
+  }catch(e){ state.indexMsg = "search index unavailable"; }
+  updateIndexStatus();
+}
+function truncate(s, n){ s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; }
+function highlightTerms(rawText, query){
+  const text = truncate(rawText, 320);
+  const toks = Array.from(new Set((String(query).toLowerCase().match(/[a-z0-9]+/g) || [])))
+    .filter(t => t.length >= 2);
+  if(!toks.length) return esc(text);
+  const re = new RegExp("(" + toks.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+  let out = "", last = 0, m;
+  while((m = re.exec(text)) !== null){
+    out += esc(text.slice(last, m.index)) + "<mark>" + esc(m[0]) + "</mark>";
+    last = m.index + m[0].length;
+    if(m.index === re.lastIndex) re.lastIndex++;  // guard against zero-length match
+  }
+  return out + esc(text.slice(last));
+}
+function searchResultsHtml(){
+  const rs = state.searchResults;
+  if(rs === null) return "";
+  const note = state.searchMode === "keyword"
+    ? '<div class="faint" style="margin-bottom:6px">Keyword matches (semantic index unavailable).</div>'
+    : "";
+  if(rs.length === 0) return note + '<div class="muted">No matches.</div>';
+  const MK = { exact:"exact match", partial:"partial match", related:"related" };
+  return note + rs.map(r => {
+    const link = r.page ? srcLink(r.doc_key, r.page, r.doc_key + " p." + r.page)
+                        : '<span class="mono">' + esc(r.doc_key) + "</span>";
+    const tag = r.match
+      ? '<span class="mtag ' + esc(r.match) + '">' + esc(MK[r.match] || r.match) + "</span>"
+      : "";
+    return '<div class="sr"><div class="srhead">' + link + tag
+      + ' <span class="faint num">' + esc(r.score) + "</span></div>"
+      + '<div class="srtext">' + highlightTerms(r.text, state.searchQuery) + "</div></div>";
+  }).join("");
+}
+function updateSearchResults(){
+  const el = $("searchResults");
+  if(el) el.innerHTML = searchResultsHtml();
+}
+async function doSearch(){
+  const box = $("searchBox");
+  const q = box ? box.value.trim() : "";
+  state.searchQuery = q;
+  if(!q){ state.searchResults = null; updateSearchResults(); return; }
+  const el = $("searchResults");
+  if(el) el.innerHTML = '<div class="muted">Searching…</div>';
+  try{
+    const r = await fetchJSON("/api/cases/" + enc(state.caseId)
+      + "/search?q=" + enc(q));
+    state.searchResults = r.results || [];
+    state.searchMode = r.mode || "";
+    updateSearchResults();
+    if(r.error && el){ el.innerHTML = '<div class="muted">' + esc(r.error) + "</div>"; }
+  }catch(e){
+    if(el) el.innerHTML = '<div style="color:var(--ex-ink)">Search failed: '
+      + esc(e.message) + "</div>";
+  }
+}
+
+// ---- ask (grounded Q&A) ----
+function askResultHtml(){
+  if(state.askBusy) return '<div class="muted">Thinking…</div>';
+  const a = state.askResult;
+  if(a === null) return "";
+  if(a.error) return '<div style="color:var(--ex-ink)">' + esc(a.error) + "</div>";
+  let html = '<div class="askanswer">' + esc(a.answer || "").replace(/\n/g, "<br>") + "</div>";
+  const srcs = a.sources || [];
+  if(srcs.length){
+    html += '<div class="asksrc">Sources: ' + srcs.map(s =>
+      s.page ? srcLink(s.doc_key, s.page, s.label + " p." + s.page)
+             : '<span class="mono">' + esc(s.label) + "</span>"
+    ).join(" · ") + "</div>";
+  }
+  return html;
+}
+function updateAskResult(){
+  const el = $("askResult");
+  if(el) el.innerHTML = askResultHtml();
+}
+async function doAsk(){
+  const box = $("askBox");
+  const q = box ? box.value.trim() : "";
+  const caseId = state.caseId;
+  state.askQuery = q;
+  if(!q){ state.askResult = null; updateAskResult(); return; }
+  state.askBusy = true; updateAskResult();
+  try{
+    const r = await fetchJSON("/api/cases/" + enc(caseId) + "/ask",
+      { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ question: q }) });
+    if(caseId !== state.caseId) return;  // user moved on; drop stale answer
+    state.askResult = r;
+  }catch(e){
+    if(caseId !== state.caseId) return;
+    state.askResult = { error: "Ask failed: " + e.message };
+  }
+  state.askBusy = false; updateAskResult();
+}
+
+// ---- rendering helpers ----
+function pill(status){
+  return '<span class="pill ' + esc(status) + '"><span class="dot"></span>'
+    + esc(STATUS_LABEL[status] || status) + '</span>';
+}
+function pillCount(status, n){
+  return '<span class="pill ' + esc(status) + '"><span class="dot"></span>'
+    + esc(STATUS_LABEL[status] || status) + ' ' + n + '</span>';
+}
+function lowconfFlag(item){
+  return item.confidence === "low" ? '<span class="lowconf">low confidence</span>' : "";
+}
+function aiFlag(item){
+  return (item.extra && item.extra.ai_evaluated)
+    ? '<span class="aitag">AI-evaluated</span>' : "";
+}
+function srcLink(doc, page, label){
+  const p = page ? ' data-page="' + page + '"' : "";
+  return '<a href="#" class="src" data-doc="' + esc(doc) + '"' + p + '>'
+    + esc(label || (doc + (page ? " p." + page : ""))) + '</a>';
+}
+function evidenceBlock(item){
+  const ev = item.evidence || [];
+  if(ev.length === 0) return "";
+  const seen = new Set(); const links = [];
+  ev.forEach(e => {
+    if(!e || !e.doc_key) return;
+    const key = e.doc_key + ":" + (e.page || "");
+    if(seen.has(key)) return; seen.add(key);
+    links.push(srcLink(e.doc_key, e.page, "Open " + e.doc_key + (e.page ? " p." + e.page : "")));
+  });
+  const snip = ev.find(e => e && e.snippet);
+  const snipHtml = snip ? '<span class="snip">&ldquo;' + esc(snip.snippet) + '&rdquo;</span>' : "";
+  if(links.length === 0 && !snipHtml) return "";
+  return '<div class="evidence">' + links.join("") + snipHtml + "</div>";
+}
+function decisionBlock(item){
+  const d = item.decision;
+  if(!d) return "";
+  let when = d.created_at;
+  try{ when = new Date(d.created_at).toLocaleString(); }catch{}
+  const note = d.note ? '<span class="note">Note: ' + esc(d.note) + "</span>" : "";
+  return '<div class="decided"><span class="who">'
+    + esc(ACTION_LABEL[d.action] || d.action) + "</span> by " + esc(d.reviewer)
+    + ' &middot; <span class="num">' + esc(when) + "</span>" + note + "</div>";
+}
+function actionBlock(item){
+  const acts = item.allowed_actions || [];
+  if(acts.length === 0) return "";
+  const btns = acts.map(a => {
+    let cls = "act";
+    if(POSITIVE.has(a)) cls += " primary";
+    else if(NEGATIVE.has(a) || a === "decline") cls += " neg";
+    return '<button class="' + cls + '" data-item="' + esc(item.id)
+      + '" data-action="' + esc(a) + '">' + esc(ACTION_LABEL[a] || a) + "</button>";
+  }).join("");
+  const note = '<input class="note-in" id="note-' + esc(item.id)
+    + '" type="text" placeholder="note (optional)" autocomplete="off">';
+  return '<div class="actions">' + btns + note + "</div>";
+}
+
+// ---- case at a glance ----
+function glanceHtml(d){
+  const cs = d.case_summary;
+  if(!cs || !(cs.fields || []).length) return "";
+  const cells = cs.fields.map(f => {
+    let val;
+    if(f.value === null || f.value === ""){
+      val = '<span class="faint">&mdash;</span>';
+    } else {
+      val = esc(String(f.value));
+      if(f.doc_key && f.page) val += " " + srcLink(f.doc_key, f.page, "p." + f.page);
+      else if(f.doc_key) val += " " + srcLink(f.doc_key, null, "src");
+    }
+    const det = f.detail ? '<div class="gd">' + esc(f.detail) + "</div>" : "";
+    return '<div class="g"><div class="gl">' + esc(f.label) + '</div>'
+      + '<div class="gv">' + val + "</div>" + det + "</div>";
+  }).join("");
+  const cr = d.case_review;
+  const narrative = (cr && cr.narrative)
+    ? '<div class="narrative"><div class="nl">Case narrative (AI, from the documents)</div>'
+      + esc(cr.narrative) + "</div>"
+    : "";
+  return '<section class="panel"><h2>Case at a glance &middot; <span class="num">'
+    + esc(d.case_id) + "</span>"
+    + '<span class="right faint">every value links to its source page</span></h2>'
+    + '<div class="body"><div class="glance">' + cells + "</div>" + narrative
+    + "</div></section>";
+}
+
+// ---- compliance documents (OTC / PDD) ----
+function complianceHtml(d){
+  const cp = d.compliance;
+  if(!cp || !(cp.entries || []).length) return "";
+  const rows = cp.entries.map(e => {
+    const src = e.page
+      ? srcLink(e.doc_id || e.source, e.page, e.source + " p." + e.page)
+      : '<span class="mono">' + esc(e.source) + "</span>";
+    return '<tr><td><span class="typetag ' + esc(e.type) + '">' + esc(e.type) + "</span></td>"
+      + "<td>" + esc(e.text)
+      + (e.snippet ? ' <span class="snip">&ldquo;' + esc(e.snippet) + '&rdquo;</span>' : "")
+      + "</td><td>" + src + "</td></tr>";
+  }).join("");
+  const countBits = [];
+  if(cp.otc) countBits.push(cp.otc + " OTC (before disbursement)");
+  if(cp.pdd) countBits.push(cp.pdd + " PDD (after disbursement)");
+  if(cp.unclassified) countBits.push(cp.unclassified + " unclassified");
+  return '<section class="panel"><h2>Compliance documents &middot; OTC / PDD'
+    + '<span class="right faint">' + esc(countBits.join(" · ")) + "</span></h2>"
+    + '<div class="body">'
+    + '<div class="muted" style="margin-bottom:8px">OTC = must be complied with '
+    + "<b>before</b> disbursement; PDD = documents allowed to arrive <b>after</b> "
+    + "disbursement but tracked. Sourced from the sanction letter&rsquo;s conditions "
+    + "and the legal report&rsquo;s list of documents to collect &mdash; each row links "
+    + "to the page that demands it.</div>"
+    + '<table class="recon"><thead><tr><th>Type</th><th>Requirement</th>'
+    + "<th>Source</th></tr></thead><tbody>" + rows + "</tbody></table>"
+    + "</div></section>";
+}
+
+// ---- per-page signature points ----
+function sigTable(extra){
+  const pts = extra && extra.signature_points;
+  if(!pts || !pts.length) return "";
+  const rows = pts.map(p => {
+    const where = p.page ? srcLink(p.doc_id, p.page, "p." + p.page)
+                         : '<span class="muted">?</span>';
+    const status = p.present
+      ? '<span class="mtag exact">detected</span>'
+      : '<span class="pill exception"><span class="dot"></span>missing</span>';
+    return "<tr><td>" + where + "</td><td>" + esc(p.party) + "</td>"
+      + '<td class="mono">' + esc(p.kind) + "</td><td>" + status
+      + (p.snippet ? ' <span class="snip">&ldquo;' + esc(p.snippet) + '&rdquo;</span>' : "")
+      + "</td></tr>";
+  }).join("");
+  return '<table class="recon"><thead><tr><th>Page</th><th>Who signs</th>'
+    + "<th>Mark</th><th>Status</th></tr></thead><tbody>" + rows + "</tbody></table>";
+}
+
+// ---- Sort & split: any-named / combined PDFs -> typed documents ----
+function segTypeSelect(fname, i, current){
+  const skip = '<option value="other"' + (current === "other" ? " selected" : "")
+    + ">— skip (not a checklist document)</option>";
+  const opts = (state.docTypes || []).map(dt =>
+    '<option value="' + esc(dt.key) + '"' + (current === dt.key ? " selected" : "")
+    + ">" + esc(dt.label) + "</option>").join("");
+  return '<select data-sfile="' + esc(fname) + '" data-sidx="' + i
+    + '" data-sfield="doc_type">' + skip + opts + "</select>";
+}
+function splitFileHtml(fname){
+  const plan = (state.splitPlans || {})[fname];
+  let inner;
+  if(state.splitBusy === fname){
+    inner = '<div class="processing"><span class="spin"></span>'
+      + "The AI is reading the file and proposing document boundaries…</div>";
+  } else if(plan){
+    const err = plan.error
+      ? '<div class="muted lowconf" style="margin:4px 0">' + esc(plan.error) + "</div>" : "";
+    const rows = (plan.segments || []).map((s, i) =>
+      "<tr><td class=\"num\" style=\"white-space:nowrap\">"
+      + '<input type="number" min="1" style="width:62px" value="' + (+s.start || 1)
+      + '" data-sfile="' + esc(fname) + '" data-sidx="' + i + '" data-sfield="start">'
+      + " &ndash; "
+      + '<input type="number" min="1" style="width:62px" value="' + (+s.end || 1)
+      + '" data-sfile="' + esc(fname) + '" data-sidx="' + i + '" data-sfield="end"> '
+      + srcLink(fname, s.start, "open p." + s.start) + "</td>"
+      + "<td>" + segTypeSelect(fname, i, s.doc_type) + "</td>"
+      + "<td>" + esc(s.title || "")
+      + (s.evidence ? ' <span class="snip">&ldquo;' + esc(s.evidence) + '&rdquo;</span>' : "")
+      + (s.confidence ? ' <span class="muted">(' + esc(s.confidence) + ")</span>" : "")
+      + "</td>"
+      + '<td><button class="act" data-splitdel="' + i + '" data-sfile="'
+      + esc(fname) + '">remove</button></td></tr>').join("");
+    inner = err
+      + '<table class="recon"><thead><tr><th>Pages</th><th>Becomes document</th>'
+      + "<th>AI saw (verify against the page!)</th><th></th></tr></thead><tbody>"
+      + rows + "</tbody></table>"
+      + '<div class="actions">'
+      + '<button class="act" data-splitaddrow="1" data-sfile="' + esc(fname)
+      + '">+ add segment</button>'
+      + '<button class="act primary" data-splitapply="1" data-sfile="' + esc(fname)
+      + '">Apply split (verified by me)</button>'
+      + (plan.pages ? '<span class="muted num">' + plan.pages + " pages</span>" : "")
+      + "</div>";
+  } else {
+    inner = '<div class="actions">'
+      + '<button class="act primary" data-splitdetect="1" data-sfile="' + esc(fname)
+      + '">Detect documents inside (AI)</button>'
+      + '<button class="act" data-splitmanual="1" data-sfile="' + esc(fname)
+      + '">Define boundaries manually</button> '
+      + srcLink(fname, 1, "open file") + "</div>";
+  }
+  return '<div class="item"><div class="head"><span class="chip unk">'
+    + esc(fname) + "</span></div>" + inner + "</div>";
+}
+function splitPanelHtml(d){
+  const files = d.documents_unrecognised || [];
+  if(files.length === 0) return "";
+  return '<div style="margin-top:10px">'
+    + '<div class="inv-line"><span class="k">Sort &amp; split</span>'
+    + '<span class="muted">No naming convention is required. These files were '
+    + "not matched to a type by name — each may be ONE combined scan holding "
+    + "several documents. Let the AI propose the boundaries, verify each page "
+    + "range yourself (open the page links), correct anything wrong, then "
+    + "apply. The original file is kept under _originals/.</span></div>"
+    + files.map(splitFileHtml).join("") + "</div>";
+}
+async function runSplitDetect(fname, force){
+  if(state.splitBusy) return;
+  state.splitBusy = fname; render();
+  const caseId = state.caseId;
+  try{
+    const r = await fetchJSON("/api/cases/" + enc(caseId) + "/split/propose",
+      { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ filename: fname, force: !!force }) });
+    if(caseId !== state.caseId) return;
+    if(!r.segments || !r.segments.length){
+      r.segments = [{ doc_type:"other", start:1, end:(+r.pages || 1),
+                      title:"", evidence:"", confidence:"" }];
+    }
+    state.splitPlans[fname] = r;
+    setStatus(r.error ? ("Split proposal: " + r.error)
+      : ("AI proposed " + r.segments.length + " segment(s) — verify each "
+         + "boundary before applying."), !!r.error);
+  }catch(e){
+    if(caseId === state.caseId) showError("Split detection failed: " + e.message);
+  }finally{
+    if(caseId === state.caseId){ state.splitBusy = null; render(); }
+  }
+}
+function manualSplit(fname){
+  state.splitPlans[fname] = { filename: fname, pages: null, segments:
+    [{ doc_type:"other", start:1, end:1, title:"", evidence:"", confidence:"" }] };
+  render();
+}
+async function runSplitApply(fname){
+  const plan = (state.splitPlans || {})[fname];
+  if(!plan) return;
+  const segs = (plan.segments || [])
+    .filter(s => s.doc_type && s.doc_type !== "other")
+    .map(s => ({ doc_type: s.doc_type, start: +s.start || 0, end: +s.end || 0 }));
+  if(segs.length === 0){
+    showError("Assign a document type to at least one segment — rows marked "
+      + "'skip' are left out of the split.");
+    return;
+  }
+  const caseId = state.caseId;
+  try{
+    const r = await fetchJSON("/api/cases/" + enc(caseId) + "/split/apply",
+      { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ filename: fname, segments: segs }) });
+    delete state.splitPlans[fname];
+    setStatus("Split applied — created: "
+      + (r.created || []).map(c => c.doc_id).join(", ")
+      + ". Original kept at " + (r.original_kept_at || "_originals/")
+      + ". Re-evaluating the case…");
+    await loadCase(caseId);
+  }catch(e){
+    showError("Split failed: " + e.message);
+  }
+}
+
+// ---- whole-case AI review panel ----
+function obsHtml(o){
+  const links = (o.evidence || []).map(e =>
+    srcLink(e.doc_key, e.page, e.doc_key + (e.page ? " p." + e.page : ""))).join(" ");
+  const snip = (o.evidence || []).find(e => e && e.snippet);
+  const snipHtml = snip ? ' <span class="snip">&ldquo;' + esc(snip.snippet) + '&rdquo;</span>' : "";
+  const acts = (o.allowed_actions || []).map(a => {
+    let cls = "act";
+    if(a === "override_accept") cls += " primary";
+    else if(a === "confirm_issue") cls += " neg";
+    return '<button class="' + cls + '" data-item="AI:' + esc(o.id)
+      + '" data-action="' + esc(a) + '">' + esc(OBS_ACTION_LABEL[a] || a) + "</button>";
+  }).join("");
+  const note = '<input class="note-in" id="note-AI:' + esc(o.id)
+    + '" type="text" placeholder="note (optional)" autocomplete="off">';
+  return '<div class="obs" data-obs="' + esc(o.id) + '">'
+    + '<div class="head"><span class="sev ' + esc(o.severity) + '">' + esc(o.severity) + "</span>"
+    + '<span class="cat">' + esc(o.category) + "</span></div>"
+    + '<div class="title">' + esc(o.title) + "</div>"
+    + '<div class="reasoning">' + esc(o.reasoning) + "</div>"
+    + (o.recommendation ? '<div class="rec"><b>Suggested:</b> ' + esc(o.recommendation) + "</div>" : "")
+    + '<div class="evidence">' + links + snipHtml + "</div>"
+    + decisionBlock(o)
+    + (o.decision ? "" : '<div class="actions">' + acts + note + "</div>")
+    + "</div>";
+}
+function caseReviewHtml(d){
+  const cr = d.case_review;
+  let inner, headRight;
+  if(state.reviewBusy){
+    inner = '<div class="processing"><span class="spin"></span>'
+      + "The AI is reading the whole case and cross-checking… (up to a minute)</div>";
+    headRight = "";
+  } else if(!cr){
+    inner = '<div class="empty">Not run yet for this file set. The AI reads every '
+      + "document together and flags cross-document, common-sense issues a "
+      + "single checkpoint cannot catch (dates out of order, figures that don’t "
+      + "hang together, identity or property inconsistencies). You decide on each "
+      + "finding — nothing is auto-rejected.</div>";
+    headRight = '<button class="act primary" id="runReview">Run AI case review</button>';
+  } else {
+    const obs = cr.observations || [];
+    let when = cr.generated_at;
+    try{ when = new Date(cr.generated_at).toLocaleString(); }catch{}
+    const err = cr.error
+      ? '<div class="empty" style="color:var(--ex-ink)">' + esc(cr.error) + "</div>" : "";
+    inner = err + (obs.length
+      ? obs.map(obsHtml).join("")
+      : (cr.error ? "" : '<div class="empty">No cross-document concerns raised. '
+         + "This does not replace the checklist below — it supplements it.</div>"));
+    headRight = '<span class="faint">generated ' + esc(when) + "</span> "
+      + '<button class="act" id="runReview">Re-run</button>';
+  }
+  const n = cr && !state.reviewBusy ? (cr.observations || []).length : "";
+  return '<section class="panel"><h2>AI case review &middot; whole-file common-sense checks '
+    + (n !== "" ? '<span class="count">' + n + "</span>" : "")
+    + '<span class="right">' + headRight + "</span></h2>"
+    + '<div class="body" style="padding:0">' + inner + "</div></section>";
+}
+async function runReview(force){
+  if(!state.caseId || state.reviewBusy) return;
+  state.reviewBusy = true;
+  render();
+  const caseId = state.caseId;
+  try{
+    const r = await fetchJSON("/api/cases/" + enc(caseId) + "/case-review"
+      + (force ? "?force=true" : ""), { method:"POST" });
+    if(caseId !== state.caseId) return;
+    state.data.case_review = r;
+    setStatus(r.error ? ("AI review: " + r.error)
+      : ("AI review complete: " + (r.observations || []).length + " observation(s)."),
+      !!r.error);
+  }catch(e){
+    if(caseId !== state.caseId) return;
+    showError("AI review failed: " + e.message);
+  }finally{
+    if(caseId === state.caseId){ state.reviewBusy = false; render(); }
+  }
+}
+
+// ---- reconciliation rendering ----
+function cellVal(doc, cell){
+  if(!cell) return '<span class="muted">&mdash;</span>';
+  const v = (cell.display !== undefined) ? cell.display
+          : (cell.value !== undefined ? cell.value : "");
+  const disp = (v === null || v === "") ? '<span class="muted">&mdash;</span>' : esc(String(v));
+  const link = cell.page ? " " + srcLink(cell.doc_id || doc, cell.page, "p." + cell.page) : "";
+  return disp + link;
+}
+function calcBlock(extra){
+  const c = extra && extra.calculation;
+  if(!c) return "";
+  let steps = "";
+  if(c.steps && c.steps.length){
+    steps = '<div class="calc-steps">' + c.steps.map(s => {
+      const link = (s.doc && s.page) ? " " + srcLink(s.doc, s.page, "p." + s.page) : "";
+      const raw = (s.raw && String(s.raw) !== String(s.value))
+        ? ' <span class="cs-raw">as printed: &ldquo;' + esc(String(s.raw)) + '&rdquo;</span>'
+        : "";
+      return '<div class="calc-step"><span class="cs-label">' + esc(s.label)
+        + '</span><span class="cs-val">' + esc(s.value) + link + raw + "</span></div>";
+    }).join("") + "</div>";
+  }
+  const rule = c.formula ? '<div class="calc-rule">' + esc(c.formula) + "</div>" : "";
+  const formula = c.result ? '<div class="calc-formula">' + esc(c.result) + "</div>" : "";
+  const verdict = c.verdict ? '<div class="calc-verdict">' + esc(c.verdict) + "</div>" : "";
+  let grid = "";
+  if(c.grid && c.grid.rows && c.grid.rows.length){
+    const head = (c.grid.columns || []).map(h => "<th>" + esc(h) + "</th>").join("");
+    const body = c.grid.rows.map(r =>
+      "<tr>" + r.map(x => "<td>" + esc(x) + "</td>").join("") + "</tr>").join("");
+    grid = '<div class="calc-gridcap">Published grid &middot; ' + esc(c.grid.slab || "")
+      + " slab</div><table class=\"recon\"><thead><tr>" + head
+      + "</tr></thead><tbody>" + body + "</tbody></table>";
+  }
+  const refs = (c.references && c.references.length)
+    ? '<div class="calc-refs"><span class="cr-label">Policy basis</span><ul>'
+      + c.references.map(r => "<li>" + esc(r) + "</li>").join("") + "</ul></div>"
+    : "";
+  return '<div class="calc">'
+    + (c.title ? '<div class="calc-title">' + esc(c.title) + "</div>" : "")
+    + steps + rule + formula + verdict + grid + refs + "</div>";
+}
+function reconValuesTable(extra){
+  const rv = extra && extra.recon_values ? extra.recon_values : null;
+  if(!rv) return "";
+  const docs = Object.keys(rv);
+  if(docs.length === 0) return "";
+  const sample = rv[docs[0]];
+  const nested = sample && typeof sample === "object" && !("display" in sample) && !("value" in sample);
+  if(nested){
+    const rows = docs.map(d => '<tr><td class="doc">' + esc(d) + "</td>"
+      + '<td class="data">' + cellVal(d, rv[d].survey) + "</td>"
+      + '<td class="data">' + cellVal(d, rv[d].address) + "</td></tr>").join("");
+    return '<table class="recon"><thead><tr><th>Document</th><th>Survey / plot no.</th>'
+      + "<th>Address</th></tr></thead><tbody>" + rows + "</tbody></table>";
+  }
+  const rows = docs.map(d => '<tr><td class="doc">' + esc(d) + "</td>"
+    + '<td class="data">' + cellVal(d, rv[d]) + "</td></tr>").join("");
+  return '<table class="recon"><thead><tr><th>Document</th><th>Value</th></tr></thead><tbody>'
+    + rows + "</tbody></table>";
+}
+function conditionsBlock(extra){
+  const rows = (extra.conditions || []);
+  const total = extra.otc_total || 0;
+  const open = extra.otc_open || 0;
+  const done = Math.max(0, total - open);
+  const pct = total > 0 ? Math.round(done / total * 100) : (rows.length ? 0 : 100);
+  const cls = open > 0 ? "open" : "clear";
+  const summary = total > 0
+    ? (done + " of " + total + " OTC condition(s) evidenced &middot; " + (extra.pdd_total || 0) + " PDD")
+    : (rows.length + " condition(s) parsed, unclassified");
+  let table = "";
+  if(rows.length){
+    const trs = rows.map(c => {
+      const t = (c.type || "UNKNOWN").toUpperCase();
+      const evid = c.evidence_doc
+        ? (c.satisfied ? esc(c.evidence_doc) + " present" : esc(c.evidence_doc) + " missing")
+        : '<span class="muted">unmapped</span>';
+      const src = c.page ? " " + srcLink("sanction", c.page, "p." + c.page) : "";
+      return "<tr><td>" + esc(c.text || "") + src + "</td>"
+        + '<td><span class="typetag ' + esc(t) + '">' + esc(t) + "</span></td>"
+        + "<td>" + evid + "</td></tr>";
+    }).join("");
+    table = '<table class="recon"><thead><tr><th>Condition</th><th>Type</th>'
+      + "<th>Evidence (heuristic)</th></tr></thead><tbody>" + trs + "</tbody></table>";
+  }
+  return '<div class="meter ' + cls + '"><i style="width:' + pct + '%"></i></div>'
+    + '<div class="muted">' + summary + " &middot; mapping is heuristic, confirm manually</div>"
+    + table;
+}
+
+function reconItemHtml(item){
+  const isCond = item.extra && Array.isArray(item.extra.conditions);
+  const detail = isCond ? conditionsBlock(item.extra)
+                        : (reconValuesTable(item.extra) + calcBlock(item.extra));
+  return '<div class="item" data-rowitem="' + esc(item.id) + '">'
+    + '<div class="head"><span class="idbadge">' + esc(item.id) + "</span>"
+    + pill(item.status) + lowconfFlag(item) + "</div>"
+    + '<div class="text">' + esc(item.text) + "</div>"
+    + '<div class="finding">' + esc(item.finding) + "</div>"
+    + detail
+    + decisionBlock(item)
+    + actionBlock(item)
+    + "</div>";
+}
+function policyItemHtml(item){
+  return '<div class="item" data-rowitem="' + esc(item.id) + '">'
+    + '<div class="head"><span class="idbadge">' + esc(item.id) + "</span>"
+    + '<span class="sectag">' + esc(item.section) + "</span>"
+    + pill(item.status) + lowconfFlag(item) + "</div>"
+    + '<div class="text">' + esc(item.text) + "</div>"
+    + '<div class="finding">' + esc(item.finding) + "</div>"
+    + calcBlock(item.extra)
+    + decisionBlock(item)
+    + actionBlock(item)
+    + "</div>";
+}
+function triageItemHtml(item){
+  const sigs = sigTable(item.extra);
+  return '<div class="item" data-rowitem="' + esc(item.id) + '">'
+    + '<div class="head"><span class="idbadge">' + esc(item.id) + "</span>"
+    + '<span class="sectag">' + esc(item.section) + "</span>"
+    + pill(item.status) + lowconfFlag(item) + aiFlag(item) + "</div>"
+    + '<div class="text">' + esc(item.text) + "</div>"
+    + '<div class="finding">' + esc(item.finding) + "</div>"
+    + calcBlock(item.extra)
+    + sigs
+    + (sigs ? "" : evidenceBlock(item))
+    + decisionBlock(item)
+    + actionBlock(item)
+    + "</div>";
+}
+
+function group(items){
+  const g = { attention:[], pending:[], verified:[], na:[] };
+  items.forEach(it => {
+    const s = it.status;
+    if(s === "not_applicable") g.na.push(it);
+    else if(s === "pending_system") g.pending.push(it);
+    else if(s === "verified" && !it.needs_attention) g.verified.push(it);
+    else if(s === "verified" && it.needs_attention) g.attention.push(it);
+    else g.attention.push(it);
+  });
+  return g;
+}
+
+function collapsiblePanel(key, title, count, innerHtml, extraHeadHtml, dim){
+  const isCol = state.collapsed[key];
+  return '<section class="panel' + (isCol ? " collapsed" : "") + (dim ? " dim" : "")
+    + '" data-panel="' + key + '">'
+    + '<h2 class="toggle" data-toggle="' + key + '"><span class="caret">&#9662;</span>'
+    + esc(title) + ' <span class="count">' + count + "</span>"
+    + (extraHeadHtml ? '<span class="right">' + extraHeadHtml + "</span>" : "")
+    + "</h2><div class=\"body\">" + innerHtml + "</div></section>";
+}
+
+function render(){
+  const d = state.data;
+  if(!d){ $("main").innerHTML = '<div class="empty">No case loaded.</div>'; return; }
+  $("kbdHint").hidden = false;
+  const s = d.summary || { total:0, reviewed:0, status_counts:{} };
+  const pct = s.total ? Math.round(s.reviewed / s.total * 100) : 0;
+
+  // review-progress panel
+  const counts = Object.keys(s.status_counts || {}).sort().map(k =>
+    pillCount(k, s.status_counts[k])).join(" ");
+  const summaryHtml =
+    '<div class="sumrow"><div class="progress"><i style="width:' + pct + '%"></i></div>'
+    + '<div class="progress-label num">' + s.reviewed + " of " + s.total + " reviewed</div></div>"
+    + '<div class="counts" style="margin-top:9px">' + counts + "</div>";
+
+  // documents panel
+  const docCounts = d.documents || {};
+  const present = (d.documents_present || []).map(x => {
+    const n = (docCounts[x] || []).length;
+    return '<span class="chip">' + esc(x) + (n > 1 ? " (" + n + ")" : "") + "</span>";
+  }).join("");
+  const missing = (d.documents_missing || []).map(x => '<span class="chip miss">' + esc(x) + "</span>").join("");
+  const unknown = (d.documents_unrecognised || []).map(x => '<span class="chip unk">' + esc(x) + "</span>").join("");
+  const errs = d.extraction_errors || {};
+  const errLine = Object.keys(errs).length
+    ? '<div class="inv-line"><span class="k">Read errors</span><span class="muted">'
+      + Object.keys(errs).map(k => esc(k) + " (" + esc(errs[k]) + ")").join("; ")
+      + " &mdash; affected checks fall back to manual review</span></div>"
+    : "";
+  const docHtml =
+    '<div class="inv-line"><span class="k">Present (' + (d.documents_present||[]).length + ")</span>"
+      + '<span class="chips">' + (present || '<span class="muted">none</span>') + "</span></div>"
+    + '<div class="inv-line"><span class="k">Not in file set</span>'
+      + '<span class="chips">' + (missing || '<span class="muted">none</span>') + "</span></div>"
+    + (unknown ? '<div class="inv-line"><span class="k">Unrecognised</span><span class="chips">' + unknown + "</span></div>" : "")
+    + errLine
+    + splitPanelHtml(d);
+
+  const byId = (a, b) => String(a.id).localeCompare(b.id, undefined, { numeric: true });
+  const items = d.items || [];
+  const policy = items.filter(it => (it.section || "").startsWith("P.")).sort(byId);
+  const recon = items.filter(it => (it.section || "").startsWith("R.") && it.id !== "R6").sort(byId);
+  const r6 = items.find(it => it.id === "R6");
+  const triage = items.filter(it => {
+    const s = it.section || "";
+    return !s.startsWith("R.") && !s.startsWith("P.");
+  });
+  const g = group(triage);
+
+  const policyHtml = policy.length
+    ? policy.map(policyItemHtml).join("")
+    : '<div class="empty">No policy checks.</div>';
+  const reconHtml = recon.length
+    ? recon.map(reconItemHtml).join("")
+    : '<div class="empty">No reconciliation checks.</div>';
+
+  const bulkBtn = g.verified.length
+    ? '<button class="act" id="bulkAccept">Accept all auto-verified (' + g.verified.length + ")</button>"
+    : "";
+
+  let html = "";
+  html += glanceHtml(d);
+  html += complianceHtml(d);
+  html += caseReviewHtml(d);
+  html += '<section class="panel"><h2>Review progress</h2>'
+    + '<div class="body">' + summaryHtml + "</div></section>";
+  html += '<section class="panel"><h2>Documents</h2><div class="body">' + docHtml + "</div></section>";
+  html += '<section class="panel"><h2>Search this file'
+    + '<span class="right"><span id="indexStatus" class="faint">' + esc(state.indexMsg || "") + "</span></span></h2>"
+    + '<div class="body"><div class="searchrow">'
+    + '<input id="searchBox" class="note-in" type="text" '
+    + 'placeholder="Search document text (e.g. Aadhaar, survey number, prepayment)" '
+    + 'value="' + esc(state.searchQuery || "") + '">'
+    + '<button class="act" id="searchBtn">Search</button></div>'
+    + '<div id="searchResults" style="margin-top:10px">' + searchResultsHtml() + "</div>"
+    + "</div></section>";
+  html += '<section class="panel"><h2>Ask about this file'
+    + '<span class="right faint">grounded in this case’s documents &amp; verified findings</span></h2>'
+    + '<div class="body"><div class="searchrow">'
+    + '<input id="askBox" class="note-in" type="text" '
+    + 'placeholder="Ask a question (e.g. compare the sanction amount across the documents)" '
+    + 'value="' + esc(state.askQuery || "") + '">'
+    + '<button class="act" id="askBtn">Ask</button></div>'
+    + '<div id="askResult" style="margin-top:10px">' + askResultHtml() + "</div>"
+    + "</div></section>";
+
+  if(policy.length){
+    html += '<section class="panel"><h2>Policy compliance &middot; pricing'
+      + '<span class="right faint">interest &amp; fees vs the published grid</span></h2>'
+      + '<div class="body" style="padding:0">' + policyHtml + "</div></section>";
+  }
+
+  html += '<section class="panel"><h2>Cross-document reconciliation'
+    + '<span class="right faint">same fact agrees across documents</span></h2>'
+    + '<div class="body" style="padding:0">' + reconHtml + "</div></section>";
+
+  html += '<section class="panel"><h2>Needs attention <span class="count">' + g.attention.length + "</span></h2>"
+    + '<div class="body" style="padding:0">'
+    + (g.attention.length ? g.attention.map(triageItemHtml).join("") : '<div class="empty">Nothing outstanding in this group.</div>')
+    + "</div></section>";
+
+  html += collapsiblePanel("pending", "Pending system data", g.pending.length,
+    (g.pending.length ? g.pending.map(triageItemHtml).join("") : '<div class="empty">None.</div>'),
+    '<span class="faint">awaiting LOS</span>', true);
+
+  html += collapsiblePanel("verified", "Verified", g.verified.length,
+    (g.verified.length ? g.verified.map(triageItemHtml).join("") : '<div class="empty">None.</div>'),
+    bulkBtn, false);
+
+  html += collapsiblePanel("na", "Not applicable", g.na.length,
+    (g.na.length ? g.na.map(triageItemHtml).join("") : '<div class="empty">None.</div>'),
+    "", false);
+
+  if(r6){
+    const nConds = (r6.extra && Array.isArray(r6.extra.conditions)) ? r6.extra.conditions.length : 0;
+    html += collapsiblePanel("r6", "Sanction conditions (OTC / PDD)", nConds,
+      reconItemHtml(r6), '<span class="faint">tracked to evidence</span>', false);
+  }
+
+  $("main").innerHTML = html;
+  if(state.selectedItemId){
+    const row = document.querySelector('[data-rowitem="' + cssEscape(state.selectedItemId) + '"]');
+    if(row) row.classList.add("selected");
+  }
+}
+function cssEscape(s){ return String(s).replace(/"/g, '\\"'); }
+
+// ---- checklist manager ----
+async function renderChecklist(){
+  state.mode = "checklist";
+  stopPolling();
+  closeDoc();
+  $("kbdHint").hidden = true;
+  $("main").innerHTML = '<div class="empty">Loading checklist…</div>';
+  try{
+    const [cl, audit] = await Promise.all([
+      fetchJSON("/api/checklist"),
+      fetchJSON("/api/checklist/audit").catch(() => null),
+    ]);
+    state.checklist = cl;
+    state.checklistAudit = audit ? (audit.history || []) : null;
+  }catch(e){
+    if(e.message !== "not signed in")
+      $("main").innerHTML = '<div class="empty">Could not load the checklist: '
+        + esc(e.message) + "</div>";
+    return;
+  }
+  drawChecklist();
+}
+function docCheckboxes(prefix, selected){
+  const sel = new Set(selected || []);
+  return '<span class="docchecks">' + (state.checklist.doc_types || []).map(d =>
+    '<label><input type="checkbox" data-doccheck="' + esc(prefix) + '" value="'
+    + esc(d.key) + '"' + (sel.has(d.key) ? " checked" : "") + ">"
+    + esc(d.label) + "</label>").join("") + "</span>";
+}
+function drawChecklist(){
+  const cl = state.checklist;
+  const canEdit = !!cl.can_edit;
+  const rows = (cl.items || []).map(it => {
+    const docs = (it.recon_docs && it.recon_docs.length)
+      ? it.recon_docs.join(", ")
+      : (it.source_doc || "");
+    const flags = (it.builtin ? '<span class="faint">built-in</span>'
+                              : '<span class="aitag">custom</span>')
+      + (it.active ? "" : ' <span class="lowconf">inactive</span>');
+    const btns = canEdit
+      ? '<button class="act" data-cledit="' + esc(it.item_id) + '">Edit</button> '
+        + (it.active
+           ? '<button class="act neg" data-clactive="' + esc(it.item_id) + '" data-to="0">Deactivate</button>'
+           : '<button class="act" data-clactive="' + esc(it.item_id) + '" data-to="1">Reactivate</button>')
+      : "";
+    return '<tr class="' + (it.active ? "" : "inactive") + '" data-clrow="' + esc(it.item_id) + '">'
+      + '<td class="mono">' + esc(it.item_id) + "</td>"
+      + "<td>" + esc(it.section) + "</td>"
+      + "<td>" + esc(it.text)
+      + (it.criteria ? '<div class="faint">criteria: ' + esc(it.criteria) + "</div>" : "")
+      + "</td>"
+      + "<td>" + esc(MODE_LABEL[it.mode] || it.mode) + "</td>"
+      + '<td class="mono">' + esc(docs) + "</td>"
+      + "<td>" + flags + "</td>"
+      + "<td>" + btns + "</td></tr>";
+  }).join("");
+
+  const addForm = canEdit
+    ? '<section class="panel"><h2>Add a checkpoint</h2><div class="body">'
+      + '<p class="muted">Describe the checkpoint in plain language. An <b>AI-evaluated</b> '
+      + "checkpoint is judged by the AI against the documents you tick (it must "
+      + "cite page-level evidence, and anything unclear goes to a human). A "
+      + "<b>manual</b> checkpoint always goes to a human.</p>"
+      + '<div class="formrow"><label for="clSection">Section</label>'
+      + '<input id="clSection" type="text" placeholder="e.g. X. Custom checks"></div>'
+      + '<div class="formrow"><label for="clText">Checkpoint text</label>'
+      + '<textarea id="clText" placeholder="e.g. Property tax receipt is in the borrower’s name and not older than a year"></textarea></div>'
+      + '<div class="formrow"><label for="clCriteria">Pass criteria (optional)</label>'
+      + '<textarea id="clCriteria" placeholder="What must be true to pass; what fails it"></textarea></div>'
+      + '<div class="formrow"><label for="clMode">Evaluation</label>'
+      + '<select id="clMode"><option value="ai_check">AI-evaluated (with evidence)</option>'
+      + '<option value="manual">Manual (human-only)</option></select></div>'
+      + '<div class="formrow"><label>Documents to read</label>' + docCheckboxes("add") + "</div>"
+      + '<div class="actions"><button class="act primary" id="clAdd">Add checkpoint</button>'
+      + '<span id="clAddMsg" class="muted"></span></div>'
+      + "</div></section>"
+    : '<div class="empty">You can view the checklist but not edit it. '
+      + "An admin can grant you edit permission.</div>";
+
+  const auditHtml = state.checklistAudit === null ? "" :
+    '<section class="panel"><h2>Checklist change history</h2><div class="body">'
+    + (state.checklistAudit.length ? state.checklistAudit.map(a => {
+        let when = a.at;
+        try{ when = new Date(a.at).toLocaleString(); }catch{}
+        return '<div class="auditrow"><span class="who">' + esc(a.actor) + "</span> "
+          + esc(a.action) + ' <span class="mono">' + esc(a.item_id) + "</span>"
+          + ' <span class="faint num">' + esc(when) + "</span></div>";
+      }).join("") : '<div class="muted">No changes yet.</div>')
+    + "</div></section>";
+
+  $("main").innerHTML =
+    '<section class="panel"><h2>Checklist &middot; version <span class="num">'
+    + esc(cl.version) + "</span>"
+    + '<span class="right"><button class="act" id="clBack">Back to review</button></span></h2>'
+    + '<div class="body" style="padding:0; overflow-x:auto">'
+    + '<table class="mgr"><thead><tr><th>Id</th><th>Section</th><th>Checkpoint</th>'
+    + "<th>How it runs</th><th>Documents</th><th></th><th></th></tr></thead><tbody>"
+    + rows + "</tbody></table></div></section>"
+    + addForm + auditHtml;
+  setStatus("Checklist manager. Changes re-evaluate every case automatically.");
+}
+function editChecklistRow(itemId){
+  const it = (state.checklist.items || []).find(x => x.item_id === itemId);
+  if(!it) return;
+  const tr = document.querySelector('tr[data-clrow="' + cssEscape(itemId) + '"]');
+  if(!tr) return;
+  const docsEditor = it.builtin ? "" :
+    '<div class="formrow"><label>Documents</label>' + docCheckboxes("edit", it.recon_docs) + "</div>";
+  tr.innerHTML = '<td class="mono">' + esc(it.item_id) + '</td><td colspan="6">'
+    + '<div class="formrow"><label for="clEditText">Checkpoint text</label>'
+    + '<textarea id="clEditText">' + esc(it.text) + "</textarea></div>"
+    + '<div class="formrow"><label for="clEditCriteria">Pass criteria</label>'
+    + '<textarea id="clEditCriteria">' + esc(it.criteria || "") + "</textarea></div>"
+    + docsEditor
+    + '<div class="actions"><button class="act primary" data-clsave="' + esc(it.item_id) + '">Save</button>'
+    + '<button class="act" id="clCancelEdit">Cancel</button>'
+    + '<span id="clEditMsg" class="muted"></span></div>'
+    + "</td>";
+}
+async function saveChecklistEdit(itemId){
+  const it = (state.checklist.items || []).find(x => x.item_id === itemId);
+  const body = {
+    text: $("clEditText") ? $("clEditText").value : null,
+    criteria: $("clEditCriteria") ? $("clEditCriteria").value : null,
+  };
+  if(it && !it.builtin){
+    body.docs = Array.from(document.querySelectorAll('input[data-doccheck="edit"]:checked'))
+      .map(x => x.value);
+  }
+  try{
+    await fetchJSON("/api/checklist/" + enc(itemId),
+      { method:"PATCH", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify(body) });
+    await renderChecklist();
+    setStatus("Saved " + itemId + ". Cases will re-evaluate with the new checklist.");
+  }catch(e){
+    const el = $("clEditMsg");
+    if(el) el.textContent = "Save failed: " + e.message;
+  }
+}
+async function addChecklistItem(){
+  const docs = Array.from(document.querySelectorAll('input[data-doccheck="add"]:checked'))
+    .map(x => x.value);
+  const body = {
+    section: $("clSection").value.trim() || null,
+    text: $("clText").value.trim(),
+    criteria: $("clCriteria").value.trim() || null,
+    mode: $("clMode").value,
+    docs: docs,
+  };
+  const msg = $("clAddMsg");
+  if(!body.text){ msg.textContent = "Checkpoint text is required."; return; }
+  if(body.mode === "ai_check" && docs.length === 0){
+    msg.textContent = "Tick at least one document for an AI-evaluated checkpoint.";
+    return;
+  }
+  try{
+    msg.textContent = "Adding…";
+    const r = await fetchJSON("/api/checklist",
+      { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify(body) });
+    await renderChecklist();
+    setStatus("Added " + r.item.item_id + ". Every case now includes it.");
+  }catch(e){ msg.textContent = "Add failed: " + e.message; }
+}
+async function setChecklistActive(itemId, active){
+  try{
+    await fetchJSON("/api/checklist/" + enc(itemId) + "/active",
+      { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ active: active }) });
+    await renderChecklist();
+    setStatus((active ? "Reactivated " : "Deactivated ") + itemId + ".");
+  }catch(e){ showError(e.message); }
+}
+
+// ---- users admin ----
+async function renderUsers(){
+  state.mode = "users";
+  stopPolling();
+  closeDoc();
+  $("kbdHint").hidden = true;
+  $("main").innerHTML = '<div class="empty">Loading users…</div>';
+  try{
+    const [u, audit] = await Promise.all([
+      fetchJSON("/api/admin/users"),
+      fetchJSON("/api/admin/audit").catch(() => null),
+    ]);
+    state.users = u.users || [];
+    state.userAudit = audit ? (audit.history || []) : [];
+  }catch(e){
+    if(e.message !== "not signed in")
+      $("main").innerHTML = '<div class="empty">Could not load users: ' + esc(e.message) + "</div>";
+    return;
+  }
+  drawUsers();
+}
+function drawUsers(){
+  const me = state.user ? state.user.username : "";
+  const rows = (state.users || []).map(u => {
+    const isAdmin = u.role === "admin";
+    const permBtn = isAdmin
+      ? '<span class="faint">always (admin)</span>'
+      : '<button class="act' + (u.can_edit_checklist ? "" : " primary") + '" data-uperm="'
+        + esc(u.username) + '" data-to="' + (u.can_edit_checklist ? "0" : "1") + '">'
+        + (u.can_edit_checklist ? "Revoke" : "Grant") + "</button>"
+        + (u.can_edit_checklist ? ' <span class="aitag">can edit</span>' : "");
+    const activeBtn = u.username === me
+      ? '<span class="faint">you</span>'
+      : '<button class="act' + (u.active ? " neg" : "") + '" data-uactive="'
+        + esc(u.username) + '" data-to="' + (u.active ? "0" : "1") + '">'
+        + (u.active ? "Deactivate" : "Reactivate") + "</button>";
+    const pwBtn = '<button class="act" data-upw="' + esc(u.username) + '">Reset password</button>';
+    return '<tr class="' + (u.active ? "" : "inactive") + '">'
+      + '<td class="mono">' + esc(u.username) + "</td>"
+      + "<td>" + esc(u.role) + "</td>"
+      + "<td>" + permBtn + "</td>"
+      + "<td>" + (u.active ? "active" : "inactive") + " " + activeBtn + "</td>"
+      + "<td>" + pwBtn + "</td></tr>";
+  }).join("");
+  const auditHtml = (state.userAudit || []).length
+    ? state.userAudit.map(a => {
+        let when = a.at;
+        try{ when = new Date(a.at).toLocaleString(); }catch{}
+        return '<div class="auditrow"><span class="who">' + esc(a.actor) + "</span> "
+          + esc(a.action) + ' <span class="mono">' + esc(a.target) + "</span>"
+          + (a.detail ? ' <span class="muted">(' + esc(a.detail) + ")</span>" : "")
+          + ' <span class="faint num">' + esc(when) + "</span></div>";
+      }).join("")
+    : '<div class="muted">No changes yet.</div>';
+
+  $("main").innerHTML =
+    '<section class="panel"><h2>Users &amp; permissions'
+    + '<span class="right"><button class="act" id="uBack">Back to review</button></span></h2>'
+    + '<div class="body" style="padding:0; overflow-x:auto">'
+    + '<table class="mgr"><thead><tr><th>Username</th><th>Role</th>'
+    + "<th>Checklist editing</th><th>Account</th><th></th></tr></thead><tbody>"
+    + rows + "</tbody></table></div></section>"
+    + '<section class="panel"><h2>Create user</h2><div class="body">'
+    + '<div class="formrow"><label for="nuName">Username</label>'
+    + '<input id="nuName" type="text" autocomplete="off"></div>'
+    + '<div class="formrow"><label for="nuPass">Password</label>'
+    + '<input id="nuPass" type="password" autocomplete="new-password" placeholder="min 8 characters"></div>'
+    + '<div class="formrow"><label for="nuRole">Role</label>'
+    + '<select id="nuRole"><option value="checker">checker (reviews cases)</option>'
+    + '<option value="admin">admin (full control)</option></select></div>'
+    + '<div class="actions"><button class="act primary" id="nuCreate">Create user</button>'
+    + '<span id="nuMsg" class="muted"></span></div>'
+    + "</div></section>"
+    + '<section class="panel"><h2>Administration history</h2><div class="body">'
+    + auditHtml + "</div></section>";
+  setStatus("User management. Checklist-edit permission is granted per user.");
+}
+async function createUser(){
+  const msg = $("nuMsg");
+  try{
+    msg.textContent = "Creating…";
+    await fetchJSON("/api/admin/users",
+      { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ username: $("nuName").value.trim(),
+                               password: $("nuPass").value,
+                               role: $("nuRole").value }) });
+    await renderUsers();
+    setStatus("User created.");
+  }catch(e){ msg.textContent = "Create failed: " + e.message; }
+}
+async function setUserPerm(username, allowed){
+  try{
+    await fetchJSON("/api/admin/users/" + enc(username) + "/permission",
+      { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ can_edit_checklist: allowed }) });
+    await renderUsers();
+    setStatus((allowed ? "Granted" : "Revoked") + " checklist editing for " + username + ".");
+  }catch(e){ showError(e.message); }
+}
+async function setUserActive(username, active){
+  try{
+    await fetchJSON("/api/admin/users/" + enc(username) + "/active",
+      { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ active: active }) });
+    await renderUsers();
+  }catch(e){ showError(e.message); }
+}
+async function resetUserPassword(username){
+  const pw = prompt("New password for " + username + " (min 8 characters):");
+  if(!pw) return;
+  try{
+    await fetchJSON("/api/admin/users/" + enc(username) + "/password",
+      { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ new_password: pw }) });
+    setStatus("Password reset for " + username + ".");
+  }catch(e){ showError(e.message); }
+}
+
+// ---- change own password ----
+function renderAccount(){
+  state.mode = "account";
+  stopPolling(); closeDoc();
+  $("kbdHint").hidden = true;
+  $("main").innerHTML =
+    '<section class="panel"><h2>Change my password'
+    + '<span class="right"><button class="act" id="accBack">Back</button></span></h2>'
+    + '<div class="body">'
+    + '<div class="formrow"><label for="accOld">Current password</label>'
+    + '<input id="accOld" type="password" autocomplete="current-password"></div>'
+    + '<div class="formrow"><label for="accNew">New password</label>'
+    + '<input id="accNew" type="password" autocomplete="new-password" placeholder="min 8 characters"></div>'
+    + '<div class="actions"><button class="act primary" id="accSave">Change password</button>'
+    + '<span id="accMsg" class="muted"></span></div>'
+    + "</div></section>";
+}
+async function changePassword(){
+  const msg = $("accMsg");
+  try{
+    msg.textContent = "Saving…";
+    await fetchJSON("/api/auth/change-password",
+      { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ old_password: $("accOld").value,
+                               new_password: $("accNew").value }) });
+    msg.textContent = "Password changed.";
+    $("accOld").value = ""; $("accNew").value = "";
+  }catch(e){ msg.textContent = "Failed: " + e.message; }
+}
+
+// ---- actions ----
+async function doAction(itemId, action){
+  const noteEl = $("note-" + itemId);
+  const note = noteEl ? noteEl.value.trim() : "";
+  
+  if (action === "DECLINE" && !note) {
+    if (noteEl) {
+      noteEl.classList.add("flash");
+      setTimeout(() => noteEl.classList.remove("flash"), 1000);
+      noteEl.focus();
+    }
+    showError("A note is mandatory when declining.");
+    return;
+  }
+  
+  try{
+    const res = await fetchJSON("/api/cases/" + enc(state.caseId) + "/decision", {
+      method:"POST", headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({ item_id:itemId, action, note: note || null }),
+    });
+    if(res.observation){
+      // decision on a whole-case AI observation
+      const obs = ((state.data.case_review || {}).observations || []);
+      const idx = obs.findIndex(o => "AI:" + o.id === itemId);
+      if(idx >= 0) obs[idx] = res.observation;
+    } else {
+      const idx = (state.data.items || []).findIndex(i => i.id === itemId);
+      if(idx >= 0) state.data.items[idx] = res.item;
+      state.data.summary = res.summary;
+      state.selectedItemId = itemId;
+    }
+    render();
+    setStatus("Recorded: " + (ACTION_LABEL[action] || action) + " on " + itemId
+      + " (as " + (state.user ? state.user.username : "") + ").");
+  }catch(e){
+    if(e.message !== "not signed in")
+      showError("Could not record decision: " + e.message);
+  }
+}
+async function bulkAccept(){
+  try{
+    const res = await fetchJSON("/api/cases/" + enc(state.caseId) + "/accept-auto-verified", {
+      method:"POST", headers:{ "Content-Type":"application/json" }, body: "{}",
+    });
+    await loadCase(state.caseId);
+    setStatus("Accepted " + (res.accepted ? res.accepted.length : 0) + " auto-verified line(s).");
+  }catch(e){
+    if(e.message !== "not signed in") showError(e.message);
+  }
+}
+async function retryCase(){
+  try{
+    await fetchJSON("/api/cases/" + enc(state.caseId) + "/retry", { method:"POST" });
+    await loadCase(state.caseId);
+  }catch(e){
+    if(e.message !== "not signed in") showError(e.message);
+  }
+}
+
+// ---- evidence drawer ----
+function openDoc(docKey, page){
+  if(!state.caseId || !docKey) return;
+  // The iframe authenticates via the HttpOnly session cookie set at login
+  // (an iframe cannot send the Authorization header).
+  let url = apiUrl("/api/cases/" + enc(state.caseId) + "/document/" + enc(docKey));
+  if(page) url += "#page=" + page;
+  $("pdfFrame").src = url;
+  $("drawerTitle").textContent = docKey + (page ? " — page " + page : "");
+  $("drawerNewTab").href = url;
+  document.body.classList.add("drawer-open");
+  $("drawer").setAttribute("aria-hidden", "false");
+}
+function closeDoc(){
+  document.body.classList.remove("drawer-open");
+  $("drawer").setAttribute("aria-hidden", "true");
+  $("pdfFrame").src = "about:blank";
+}
+
+// ---- selection / keyboard ----
+function selectRow(rows, idx){
+  rows.forEach(r => r.classList.remove("selected"));
+  const row = rows[idx];
+  if(!row) return;
+  row.classList.add("selected");
+  state.selectedItemId = row.getAttribute("data-rowitem");
+  row.scrollIntoView({ block:"center", behavior:"smooth" });
+}
+function itemById(id){ return (state.data.items || []).find(i => i.id === id); }
+function quickAction(rows, idx, candidates){
+  if(idx < 0) return;
+  const id = rows[idx].getAttribute("data-rowitem");
+  const item = itemById(id);
+  if(!item) return;
+  for(const a of candidates){
+    if((item.allowed_actions || []).includes(a)){ doAction(id, a); return; }
+  }
+}
+
+// ---- event wiring (delegation) ----
+document.addEventListener("click", (e) => {
+  const src = e.target.closest(".src");
+  if(src){ e.preventDefault();
+    openDoc(src.getAttribute("data-doc"), src.getAttribute("data-page")); return; }
+  // Sort & split (any-named / combined PDFs)
+  const sd = e.target.closest("[data-splitdetect]");
+  if(sd){ runSplitDetect(sd.getAttribute("data-sfile")); return; }
+  const sm = e.target.closest("[data-splitmanual]");
+  if(sm){ manualSplit(sm.getAttribute("data-sfile")); return; }
+  const sa = e.target.closest("[data-splitaddrow]");
+  if(sa){ const p = state.splitPlans[sa.getAttribute("data-sfile")];
+    if(p){ const last = (p.segments || [])[p.segments.length - 1];
+      const start = last ? (+last.end || 0) + 1 : 1;
+      p.segments.push({ doc_type:"other", start: start, end: start,
+                        title:"", evidence:"", confidence:"" });
+      render(); }
+    return; }
+  const sx = e.target.closest("[data-splitdel]");
+  if(sx){ const p = state.splitPlans[sx.getAttribute("data-sfile")];
+    if(p){ p.segments.splice(+sx.getAttribute("data-splitdel"), 1); render(); }
+    return; }
+  const sap = e.target.closest("[data-splitapply]");
+  if(sap){ runSplitApply(sap.getAttribute("data-sfile")); return; }
+  const act = e.target.closest(".act[data-action]");
+  if(act){ doAction(act.getAttribute("data-item"), act.getAttribute("data-action")); return; }
+  if(e.target.id === "bulkAccept"){ bulkAccept(); return; }
+  if(e.target.id === "searchBtn"){ doSearch(); return; }
+  if(e.target.id === "askBtn"){ doAsk(); return; }
+  if(e.target.id === "runReview"){ runReview(!!(state.data && state.data.case_review)); return; }
+  if(e.target.id === "retryCase"){ retryCase(); return; }
+  if(e.target.id === "clBack" || e.target.id === "uBack" || e.target.id === "accBack"){
+    state.mode = "review";
+    if(state.caseId) loadCase(state.caseId);
+    else { $("main").innerHTML = '<div class="empty">No case loaded.</div>'; setStatus(""); }
+    return;
+  }
+  if(e.target.id === "clAdd"){ addChecklistItem(); return; }
+  if(e.target.id === "clCancelEdit"){ drawChecklist(); return; }
+  if(e.target.id === "nuCreate"){ createUser(); return; }
+  if(e.target.id === "accSave"){ changePassword(); return; }
+  const clEdit = e.target.closest("[data-cledit]");
+  if(clEdit){ editChecklistRow(clEdit.getAttribute("data-cledit")); return; }
+  const clSave = e.target.closest("[data-clsave]");
+  if(clSave){ saveChecklistEdit(clSave.getAttribute("data-clsave")); return; }
+  const clAct = e.target.closest("[data-clactive]");
+  if(clAct){ setChecklistActive(clAct.getAttribute("data-clactive"),
+    clAct.getAttribute("data-to") === "1"); return; }
+  const uPerm = e.target.closest("[data-uperm]");
+  if(uPerm){ setUserPerm(uPerm.getAttribute("data-uperm"),
+    uPerm.getAttribute("data-to") === "1"); return; }
+  const uAct = e.target.closest("[data-uactive]");
+  if(uAct){ setUserActive(uAct.getAttribute("data-uactive"),
+    uAct.getAttribute("data-to") === "1"); return; }
+  const uPw = e.target.closest("[data-upw]");
+  if(uPw){ resetUserPassword(uPw.getAttribute("data-upw")); return; }
+  const tog = e.target.closest("[data-toggle]");
+  if(tog){
+    const k = tog.getAttribute("data-toggle");
+    state.collapsed[k] = !state.collapsed[k];
+    const panel = tog.closest(".panel");
+    if(panel) panel.classList.toggle("collapsed", state.collapsed[k]);
+    return;
+  }
+});
+$("drawerClose").addEventListener("click", closeDoc);
+$("newCaseBtn").addEventListener("click", renderUpload);
+$("checklistBtn").addEventListener("click", renderChecklist);
+$("usersBtn").addEventListener("click", renderUsers);
+$("accountBtn").addEventListener("click", renderAccount);
+$("logoutBtn").addEventListener("click", doLogout);
+$("loginForm").addEventListener("submit", doLogin);
+$("caseSel").addEventListener("change", (e) => loadCase(e.target.value));
+// Sort & split: keep edited page ranges / types in state so re-renders and
+// the final Apply read what the reviewer actually set.
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if(!el.matches || !el.matches("[data-sfile][data-sfield]")) return;
+  const plan = (state.splitPlans || {})[el.getAttribute("data-sfile")];
+  if(!plan) return;
+  const seg = (plan.segments || [])[+el.getAttribute("data-sidx")];
+  if(!seg) return;
+  const f = el.getAttribute("data-sfield");
+  seg[f] = (f === "doc_type") ? el.value : Math.max(1, +el.value || 1);
+});
+document.addEventListener("keydown", (e) => {
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  if(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if(e.key === "Escape"){ closeDoc(); return; }
+  if(!state.data || state.mode !== "review") return;
+  const rows = Array.from(document.querySelectorAll("[data-rowitem]"));
+  if(rows.length === 0) return;
+  let idx = rows.findIndex(r => r.getAttribute("data-rowitem") === state.selectedItemId);
+  if(e.key === "j" || e.key === "ArrowDown"){ idx = (idx < 0) ? 0 : Math.min(rows.length - 1, idx + 1); selectRow(rows, idx); e.preventDefault(); }
+  else if(e.key === "k" || e.key === "ArrowUp"){ idx = (idx < 0) ? 0 : Math.max(0, idx - 1); selectRow(rows, idx); e.preventDefault(); }
+  else if(e.key === "a"){ quickAction(rows, idx, ["accept","confirm_signoff"]); }
+  else if(e.key === "d"){ quickAction(rows, idx, ["decline","confirm_issue"]); }
+  else if(e.key === "o"){
+    if(idx < 0) return;
+    const item = itemById(rows[idx].getAttribute("data-rowitem"));
+    const ev = item && (item.evidence || [])[0];
+    if(ev && ev.doc_key) openDoc(ev.doc_key, ev.page);
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if(e.target && e.target.id === "searchBox" && e.key === "Enter"){
+    e.preventDefault(); doSearch();
+  }
+  if(e.target && e.target.id === "askBox" && e.key === "Enter"){
+    e.preventDefault(); doAsk();
+  }
+});
+
+init();
+</script>
+</body>
+</html>

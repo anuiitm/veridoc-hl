@@ -1,0 +1,123 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Outfit', ui-sans-serif, system-ui, sans-serif;
+  
+  /* Removed dark violet theme as per request */
+  --color-violet-50: #f8fafc;
+  --color-violet-100: #f1f5f9;
+  --color-violet-200: #e2e8f0;
+  --color-violet-300: #cbd5e1;
+  --color-violet-400: #94a3b8;
+  --color-violet-500: #64748b;
+  --color-violet-600: #475569;
+  --color-violet-700: #334155;
+  --color-violet-800: #1e293b;
+  --color-violet-900: #0f172a;
+  --color-violet-950: #020617;
+
+  /* Map indigo to LTFS Orange */
+  --color-indigo-50: #fdf1e9;
+  --color-indigo-100: #fce3d3;
+  --color-indigo-200: #f9c7a7;
+  --color-indigo-300: #f5ab7b;
+  --color-indigo-400: #f18f4f;
+  --color-indigo-500: #ef7d38;
+  --color-indigo-600: #E87722; /* LTFS Accent */
+  --color-indigo-700: #ba5f1b;
+  --color-indigo-800: #8b4714;
+  --color-indigo-900: #5d2f0d;
+  --color-indigo-950: #2e1806;
+
+  /* Highlight Yellow */
+  --color-yellow-50: #fffce6;
+  --color-yellow-100: #fff9cc;
+  --color-yellow-200: #fff399;
+  --color-yellow-300: #ffec66;
+  --color-yellow-400: #ffe633;
+  --color-yellow-500: #FEDF00;
+  --color-yellow-600: #ccb200;
+  --color-yellow-700: #998600;
+  --color-yellow-800: #665900;
+  --color-yellow-900: #332c00;
+
+  /* Cyan Accent */
+  --color-cyan-50: #ebf9fc;
+  --color-cyan-100: #d7f3f9;
+  --color-cyan-200: #afe7f2;
+  --color-cyan-300: #87dbeb;
+  --color-cyan-400: #5fcfe4;
+  --color-cyan-500: #3CC4DA;
+  --color-cyan-600: #309dae;
+  --color-cyan-700: #247683;
+  --color-cyan-800: #184e57;
+  --color-cyan-900: #0c272c;
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.glass-dark {
+  background: rgba(15, 23, 42, 0.85); /* Slate instead of dark blue */
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(60, 196, 218, 0.2); /* Cyan border */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Modal backdrop animation */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.2s ease-out forwards;
+}
+.animate-slideUp {
+  animation: slideUp 0.25s ease-out forwards;
+}
+
+/* Subtle pulse for AI indicator */
+@keyframes softPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+.animate-soft-pulse {
+  animation: softPulse 2s ease-in-out infinite;
+}
