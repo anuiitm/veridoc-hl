@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+
+IST = timezone(timedelta(hours=5, minutes=30))
 from typing import Optional
 
 from hl_verifier import config
@@ -30,7 +32,7 @@ ROLES = ("admin", "checker", "super_admin", "maker", "approver", "applier")
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(IST).isoformat()
 
 
 def _connect() -> sqlite3.Connection:

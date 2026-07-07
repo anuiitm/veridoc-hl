@@ -40,7 +40,7 @@ def init_admin_db() -> None:
                 conn.execute(
                     """
                     INSERT INTO loan_types (id, name, icon, description, status, draft_status, scheduled_time, points_count, last_updated)
-                    VALUES ('housing', 'Housing Loan', 'home', 'Standard home loan verification', 'active', 'draft', NULL, 0, datetime('now'))
+                    VALUES ('housing', 'Housing Loan', 'home', 'Standard home loan verification', 'active', 'draft', NULL, 0, datetime('now', '+05:30'))
                     """
                 )
             
@@ -103,7 +103,7 @@ def log_audit(event_category: str, target_id: str, action: str, details: dict, u
             conn.execute(
                 """
                 INSERT INTO audit_logs (event_category, target_id, action, details, user, created_at)
-                VALUES (?, ?, ?, ?, ?, datetime('now'))
+                VALUES (?, ?, ?, ?, ?, datetime('now', '+05:30'))
                 """,
                 (event_category, target_id, action, json.dumps(details) if details else None, user)
             )
@@ -173,7 +173,7 @@ def save_admin_checklist(loan_type_id: str, items: List[Dict[str, Any]], user: s
                 if item_id.startswith('new_') or item_id not in current_items:
                     # Log addition
                     conn.execute(
-                        "INSERT INTO audit_logs (event_category, target_id, action, details, user, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))",
+                        "INSERT INTO audit_logs (event_category, target_id, action, details, user, created_at) VALUES (?, ?, ?, ?, ?, datetime('now', '+05:30'))",
                         ("checklist", loan_type_id, "point_added", json.dumps({"text": item.get('text')}), user)
                     )
                 else:
@@ -181,7 +181,7 @@ def save_admin_checklist(loan_type_id: str, items: List[Dict[str, Any]], user: s
                     old = current_items[item_id]
                     if old['text'] != item.get('text') or old['criteria'] != item.get('criteria'):
                         conn.execute(
-                            "INSERT INTO audit_logs (event_category, target_id, action, details, user, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))",
+                            "INSERT INTO audit_logs (event_category, target_id, action, details, user, created_at) VALUES (?, ?, ?, ?, ?, datetime('now', '+05:30'))",
                             ("checklist", loan_type_id, "point_modified", json.dumps({"old_text": old['text'], "new_text": item.get('text')}), user)
                         )
             
@@ -189,13 +189,13 @@ def save_admin_checklist(loan_type_id: str, items: List[Dict[str, Any]], user: s
             for old_id, old_item in current_items.items():
                 if old_id not in new_items_dict:
                     conn.execute(
-                        "INSERT INTO audit_logs (event_category, target_id, action, details, user, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))",
+                        "INSERT INTO audit_logs (event_category, target_id, action, details, user, created_at) VALUES (?, ?, ?, ?, ?, datetime('now', '+05:30'))",
                         ("checklist", loan_type_id, "point_deleted", json.dumps({"text": old_item['text']}), user)
                     )
             
             # Update points_count in loan_types
             conn.execute(
-                "UPDATE loan_types SET points_count = ?, last_updated = datetime('now') WHERE id = ?",
+                "UPDATE loan_types SET points_count = ?, last_updated = datetime('now', '+05:30') WHERE id = ?",
                 (len(items), loan_type_id)
             )
             conn.commit()
@@ -228,7 +228,7 @@ def publish_checklist(loan_type_id: str, published_by: str) -> None:
             conn.execute(
                 """
                 INSERT INTO checklist_versions (loan_type_id, version, snapshot_json, published_by, published_at)
-                VALUES (?, ?, ?, ?, datetime('now'))
+                VALUES (?, ?, ?, ?, datetime('now', '+05:30'))
                 """,
                 (loan_type_id, next_v, json.dumps(items), published_by)
             )
@@ -248,7 +248,7 @@ def publish_checklist(loan_type_id: str, published_by: str) -> None:
                     (item_id, section, text, mode, source_doc, recon_docs, rule,
                      condition_flag, inner_mode, inner_rule, criteria, builtin, active,
                      position, created_by, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', '+05:30'))
                     """,
                     (item_id, item.get('section', ''), item.get('text', ''),
                      item.get('mode', 'ai_check'), None, '["loan_agreement", "sanction", "technical", "legal"]',
@@ -268,7 +268,7 @@ def publish_checklist(loan_type_id: str, published_by: str) -> None:
             
             # 5. Log
             conn.execute(
-                "INSERT INTO audit_logs (event_category, target_id, action, details, user, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))",
+                "INSERT INTO audit_logs (event_category, target_id, action, details, user, created_at) VALUES (?, ?, ?, ?, ?, datetime('now', '+05:30'))",
                 ("checklist", loan_type_id, "published", json.dumps({"version": next_v, "items_count": len(items)}), published_by)
             )
             conn.commit()

@@ -10,7 +10,9 @@ persisted.
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+
+IST = timezone(timedelta(hours=5, minutes=30))
 from enum import Enum
 from typing import Optional
 
@@ -102,7 +104,7 @@ class Decision:
 
     @staticmethod
     def now_iso() -> str:
-        return datetime.now(timezone.utc).isoformat()
+        return datetime.now(IST).isoformat()
 
     def to_dict(self) -> dict:
         d = asdict(self)

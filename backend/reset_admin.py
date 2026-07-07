@@ -14,7 +14,9 @@ from __future__ import annotations
 import getpass
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 from hl_verifier import config, security
 from hl_verifier.storage import users
@@ -37,7 +39,7 @@ def main() -> None:
         print("passwords do not match")
         sys.exit(1)
 
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(IST).isoformat()
     conn = sqlite3.connect(str(config.DB_PATH), timeout=30)
     try:
         existing = conn.execute("SELECT COUNT(*) FROM users WHERE username = ?",

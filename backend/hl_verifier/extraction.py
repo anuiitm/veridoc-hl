@@ -183,8 +183,10 @@ _PROMPT_HEADER = (
     "you MUST return null. Do not infer, calculate, deduce, or hallucinate values "
     "that are not physically present in the text. "
     "Return ONLY a JSON object, no prose and no markdown fences. For each "
-    "requested field output an object with keys: value, page, snippet, "
-    "confidence. 'value' is the extracted value exactly as written (or null if "
+    "requested field output an object with keys: reasoning, value, page, snippet, "
+    "confidence. 'reasoning' is a brief step-by-step logic (under 20 words) explaining where "
+    "you looked and what you saw before deciding on the value. "
+    "'value' is the extracted value exactly as written (or null if "
     "absent or illegible). 'page' is the 1-based page number you read it from "
     "(or null). 'snippet' is a short verbatim quote from the document "
     "supporting the value (or empty string). 'confidence' is one of low, "
@@ -195,6 +197,7 @@ _PROMPT_HEADER = (
 
 @dataclass
 class ExtractedField:
+    reasoning: str = ""
     value: Any = None
     page: Optional[int] = None
     snippet: str = ""

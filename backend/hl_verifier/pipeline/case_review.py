@@ -30,7 +30,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+
+IST = timezone(timedelta(hours=5, minutes=30))
 from pathlib import Path
 from typing import Optional
 
@@ -71,7 +73,8 @@ _PROMPT = (
     "Rules:\n"
     "- Use ONLY the supplied content. No outside knowledge, no guessing.\n"
     "- CRITICAL RULE: If a requested value or claim is not explicitly stated in the document, "
-    "do NOT infer, calculate, deduce, or hallucinate values that are not physically present in the text.\n"
+    "do NOT infer, calculate, deduce, or hallucinate values that are not physically present in the text. "
+    "Do not hallucinate missing documents as an anomaly; only flag issues with the documents that ARE provided.\n"
     "- EVERY observation must cite evidence: document key, 1-based page (from "
     "'=== PAGE n ===' markers or a field's page), and a verbatim snippet "
     "(under 20 words). No citation, no observation.\n"
@@ -86,21 +89,21 @@ _PROMPT = (
     "and amount, which property, the declared purpose, and the overall shape of "
     "the file. Purely factual, no verdicts.\n\n"
     "Respond ONLY as JSON (no markdown fences):\n"
-    "{{\"narrative\": <string>,\n"
-    "  \"observations\": [{{\n"
-    "    \"title\": <short imperative headline>,\n"
-    "    \"severity\": \"high\"|\"medium\"|\"low\",\n"
-    "    \"category\": \"identity\"|\"property\"|\"financial\"|\"dates\"|\"documents\"|\"other\",\n"
-    "    \"reasoning\": <2-4 sentences of plain-language reasoning>,\n"
-    "    \"evidence\": [{{\"doc_key\": <key>, \"page\": <int or null>, \"snippet\": <verbatim>}}],\n"
+    "{\"narrative\": <string>,\n"
+    " \"observations\": [\n"
+    "   {\"severity\": \"high\" | \"medium\" | \"low\",\n"
+    "    \"category\": \"identity\" | \"property\" | \"financial\" | \"dates\" | \"documents\" | \"other\",\n"
+    "    \"finding\": <the concern, 1-2 sentences>,\n"
+    "    \"basis\": <EXTREMELY STRICT EXPLANATION quoting the exact text/page that proves this>,\n"
+    "    \"evidence\": [{\"doc_key\": <key>, \"page\": <int or null>, \"snippet\": <verbatim>}],\n"
     "    \"recommendation\": <one sentence: what the checker should do>\n"
-    "  }}]}}\n\n"
+    "  }]}\n\n"
     "CASE CONTENT:\n{context}"
 )
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(IST).isoformat()
 
 
 def _cache_path(case_id: str) -> Path:

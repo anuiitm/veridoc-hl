@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 import hashlib
 import json
 import shutil
@@ -168,7 +170,7 @@ async def propose_split(case_id: str, filename: str, force: bool = False) -> dic
             pass
     plan: dict = {"filename": filename, "pages": page_count(path),
                   "segments": [],
-                  "generated_at": dt.datetime.now(dt.timezone.utc).isoformat()}
+                  "generated_at": dt.datetime.now(IST).isoformat()}
     if len(data) > config.INLINE_MAX_BYTES:
         plan["error"] = ("file too large to analyse inline — define the "
                          "boundaries manually")
@@ -271,7 +273,7 @@ def apply_split(case_id: str, filename: str, segments: list[dict],
         target = odir / f"{path.stem}_{stamp}.pdf"
     shutil.move(str(path), str(target))
     audit = {"source": filename, "applied_by": reviewer,
-             "applied_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+             "applied_at": dt.datetime.now(IST).isoformat(),
              "pages": n, "segments": segs, "created": created,
              "original_kept_at": f"{ORIGINALS_DIR}/{target.name}"}
     try:

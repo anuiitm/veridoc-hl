@@ -119,7 +119,7 @@ export default function AdminPortal({ user, onLogout }) {
             setLoanTypes(data.loan_types.map(lt => ({
               ...lt,
               points: lt.points_count || 0,
-              lastUpdated: new Date(lt.last_updated).toLocaleString(),
+              lastUpdated: lt.last_updated ? new Date(lt.last_updated.replace(' ', 'T') + '+05:30').toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : 'Unknown',
               statusColor: lt.status === 'active' ? 'emerald' : 'amber'
             })));
           }
@@ -180,7 +180,7 @@ export default function AdminPortal({ user, onLogout }) {
           if (data.versions) {
             setVersionHistory(data.versions.map((v, i) => ({
               version: `v${v.version}`,
-              date: new Date(v.published_at).toLocaleString(),
+              date: new Date(v.published_at.replace(' ', 'T') + '+05:30').toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }),
               author: v.published_by,
               changes: 0,
               status: i === 0 ? 'Live' : 'Archived'
@@ -1622,9 +1622,11 @@ export default function AdminPortal({ user, onLogout }) {
       .catch(() => setLoading(false));
     }, [tab]);
 
-    const formatIST = (utcString) => {
-      const date = new Date(utcString + "Z");
-      return date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+    const formatIST = (istString) => {
+      if (!istString) return '-';
+      const normalized = istString.includes('T') ? istString : istString.replace(' ', 'T') + '+05:30';
+      const date = new Date(normalized);
+      return date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
     };
 
     return (

@@ -246,7 +246,7 @@ def admin_review_case(case_id: str, body: AdminReviewIn, user: dict = Depends(re
         conn.execute(
             """
             INSERT INTO case_reviews (case_id, action, admin_reviewer, note, created_at)
-            VALUES (?, ?, ?, ?, datetime('now'))
+            VALUES (?, ?, ?, ?, datetime('now', '+05:30'))
             """,
             (case_id, body.action, user["username"], body.note)
         )
